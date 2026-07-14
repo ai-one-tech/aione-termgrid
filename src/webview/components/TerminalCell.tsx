@@ -5,6 +5,7 @@ import { Theme, TerminalStatus } from '../../shared/types';
 import { TranslationKey } from '../../shared/translations';
 import { getXtermTheme } from '../theme';
 import { loadXtermAddons } from '../lib/xtermAddons';
+import { fitWhenLayoutStable } from '../lib/layout';
 import { MaximizeIcon, RefreshIcon, StopIcon } from './Icons';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
@@ -67,8 +68,9 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
     const { fit } = loadXtermAddons(terminal);
     terminal.open(terminalRef.current);
 
-    // Delay fit to ensure container has dimensions
-    requestAnimationFrame(() => {
+    // Fit once the container's actual layout has settled, rather than
+    // assuming a single frame after mount is enough.
+    const cancelInitialFit = fitWhenLayoutStable(terminalRef.current, () => {
       fit.fit();
       const { cols, rows } = terminal;
       onResizeRef.current(cols, rows);
@@ -90,6 +92,7 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
     registerTerminalRef(cell.id, ref, 'register');
 
     return () => {
+      cancelInitialFit();
       registerTerminalRef(cell.id, ref, 'unregister');
       terminal.dispose();
     };

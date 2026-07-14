@@ -6,6 +6,7 @@ import { Theme, TerminalStatus } from '../../shared/types';
 import { TranslationKey } from '../../shared/translations';
 import { getXtermTheme } from '../theme';
 import { loadXtermAddons } from '../lib/xtermAddons';
+import { fitWhenLayoutStable } from '../lib/layout';
 import { 
   Dialog, 
   DialogContent, 
@@ -63,8 +64,9 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
     const { fit, search } = loadXtermAddons(terminal, { enableSearch: true });
     terminal.open(terminalRef.current);
 
-    // Delay fit to ensure container has dimensions
-    requestAnimationFrame(() => {
+    // Fit once the container's actual layout has settled (dialog open
+    // animation, etc.), rather than assuming a single frame is enough.
+    const cancelInitialFit = fitWhenLayoutStable(terminalRef.current, () => {
       fit.fit();
       onResize(terminal.cols, terminal.rows);
     });
@@ -86,6 +88,7 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
     registerTerminalRef(cell.id, ref, 'register');
 
     return () => {
+      cancelInitialFit();
       registerTerminalRef(cell.id, ref, 'unregister');
       setSearchAddon(null);
       terminal.dispose();
