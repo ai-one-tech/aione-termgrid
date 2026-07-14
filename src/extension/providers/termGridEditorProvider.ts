@@ -192,9 +192,30 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
       }
     });
 
+    const notifyWebviewActivated = () => {
+      postMessage({
+        type: 'webview:activated',
+        payload: {},
+      });
+    };
+
+    const viewStateDisposable = webviewPanel.onDidChangeViewState(({ webviewPanel: panel }) => {
+      if (panel.active) {
+        notifyWebviewActivated();
+      }
+    });
+
+    const windowStateDisposable = vscode.window.onDidChangeWindowState(({ focused }) => {
+      if (focused && webviewPanel.active) {
+        notifyWebviewActivated();
+      }
+    });
+
     webviewPanel.onDidDispose(async () => {
       changeDocumentSubscription.dispose();
       onMessageDisposable.dispose();
+      viewStateDisposable.dispose();
+      windowStateDisposable.dispose();
       
       if (state) {
         state.panels.delete(webviewPanel);

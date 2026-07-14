@@ -96,6 +96,11 @@ export interface TerminalTestExitMessage {
   payload: { code: number };
 }
 
+export interface WebviewActivatedMessage {
+  type: 'webview:activated';
+  payload: Record<string, never>;
+}
+
 export type ExtensionMessage =
   | ConfigLoadedMessage
   | ConfigUpdatedMessage
@@ -106,7 +111,8 @@ export type ExtensionMessage =
   | ConfigSavedAsMessage
   | ConfigSavedMessage
   | TerminalTestDataMessage
-  | TerminalTestExitMessage;
+  | TerminalTestExitMessage
+  | WebviewActivatedMessage;
 
 // WebView -> Host
 export interface ConfigSaveMessage {

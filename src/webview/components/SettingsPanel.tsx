@@ -44,11 +44,6 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   t,
 }) => {
   const [localConfig, setLocalConfig] = useState<TermGridConfig>(config);
-
-  // Sync localConfig when config prop changes (e.g. language change from parent)
-  useEffect(() => {
-    setLocalConfig(config);
-  }, [config]);
   // Merge selection state: array of selected [row, col]
   const [selectedCells, setSelectedCells] = useState<[number, number][]>([]);
   // Merge mode toggle
@@ -56,6 +51,18 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   // Cell config drawer state
   const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
   const [editingCellId, setEditingCellId] = useState<string | null>(null);
+
+  // 面板打开或关闭时始终从最新配置重新初始化，丢弃未保存的草稿。
+  useEffect(() => {
+    setLocalConfig(config);
+
+    if (!open) {
+      setSelectedCells([]);
+      setMergeMode(false);
+      setConfigDrawerOpen(false);
+      setEditingCellId(null);
+    }
+  }, [config, open]);
 
   // Update layout
   const updateLayout = (rows: number, cols: number) => {

@@ -159,6 +159,11 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         case 'terminal:testExit':
           setTestExitCode(message.payload.code);
           break;
+        case 'webview:activated':
+          requestAnimationFrame(() => {
+            window.dispatchEvent(new Event('tg-webview-activated'));
+          });
+          break;
       }
     });
 

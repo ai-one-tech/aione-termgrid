@@ -19,6 +19,7 @@ class JetBrainsPtyManager(
 ) {
     private val gson = Gson()
     private val processes = ConcurrentHashMap<String, PtyInstance>()
+    private val terminalSizes = ConcurrentHashMap<String, WinSize>()
 
     class PtyInstance(
         val id: String,
@@ -106,6 +107,7 @@ class JetBrainsPtyManager(
                 .setConsole(true)
             
             val process = builder.start()
+            terminalSizes[cellId]?.let { process.winSize = it }
 
             val instance = PtyInstance(cellId, process, "running")
             processes[cellId] = instance
@@ -251,10 +253,13 @@ class JetBrainsPtyManager(
     }
 
     fun resize(cellId: String, cols: Int, rows: Int) {
+        val size = WinSize(cols, rows)
+        terminalSizes[cellId] = size
+
         val instance = processes[cellId] ?: return
         if (instance.process.isAlive) {
             try {
-                instance.process.winSize = WinSize(cols, rows)
+                instance.process.winSize = size
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -286,5 +291,6 @@ class JetBrainsPtyManager(
     fun dispose() {
         processes.keys.forEach { stopCell(it) }
         processes.clear()
+        terminalSizes.clear()
     }
 }

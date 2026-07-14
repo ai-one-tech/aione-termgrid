@@ -116,9 +116,8 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
   useEffect(() => {
     if (!terminalRef.current) return;
 
-    const resizeObserver = new ResizeObserver(() => {
+    const fitTerminal = () => {
       if (fitAddon.current && terminalInstance.current) {
-        // Use requestAnimationFrame to ensure the DOM has updated before fitting
         requestAnimationFrame(() => {
           if (fitAddon.current && terminalInstance.current) {
             fitAddon.current.fit();
@@ -127,10 +126,16 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
           }
         });
       }
-    });
+    };
+
+    const resizeObserver = new ResizeObserver(fitTerminal);
 
     resizeObserver.observe(terminalRef.current);
-    return () => resizeObserver.disconnect();
+    window.addEventListener('tg-webview-activated', fitTerminal);
+    return () => {
+      resizeObserver.disconnect();
+      window.removeEventListener('tg-webview-activated', fitTerminal);
+    };
   }, []);
 
   // Don't render if cell is hidden (part of a merged area)
