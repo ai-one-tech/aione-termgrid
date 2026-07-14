@@ -4,6 +4,7 @@ import { TerminalCell } from '../../shared/schema';
 import { TranslationKey } from '../../shared/translations';
 import { getXtermTheme } from '../theme';
 import { loadXtermAddons } from '../lib/xtermAddons';
+import { fitWhenLayoutStable } from '../lib/layout';
 import {
   Dialog,
   DialogContent,
@@ -61,7 +62,9 @@ const TerminalTestModal: React.FC<TerminalTestModalProps> = ({
       terminal.write(output);
     }
 
-    requestAnimationFrame(() => {
+    // Fit once the container's actual layout has settled, rather than
+    // assuming a single frame after mount is enough.
+    const cancelInitialFit = fitWhenLayoutStable(terminalRef.current, () => {
       fit.fit();
     });
 
@@ -75,6 +78,7 @@ const TerminalTestModal: React.FC<TerminalTestModalProps> = ({
     registerTerminalRef('test', ref, 'register');
 
     return () => {
+      cancelInitialFit();
       registerTerminalRef('test', ref, 'unregister');
       terminal.dispose();
     };
