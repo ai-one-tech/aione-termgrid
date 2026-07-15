@@ -5,7 +5,10 @@ import {
   Settings, 
   X, 
   Maximize, 
-  Copy 
+  Copy,
+  Eraser,
+  ArrowUpToLine,
+  ArrowDownToLine
 } from 'lucide-react';
 
 export const SaveIcon = Save;
@@ -15,4 +18,6 @@ export const SettingsIcon = Settings;
 export const CloseIcon = X;
 export const MaximizeIcon = Maximize;
 export const CopyIcon = Copy;
-
+export const ClearIcon = Eraser;
+export const ScrollToTopIcon = ArrowUpToLine;
+export const ScrollToBottomIcon = ArrowDownToLine;

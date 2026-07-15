@@ -29,9 +29,9 @@ export const TERMINAL_STATUS = {
 
 // Grid limits
 export const GRID_LIMITS = {
-  MAX_ROWS: 4,
-  MAX_COLS: 4,
-  MAX_CELLS: 16,
+  MAX_ROWS: 10,
+  MAX_COLS: 10,
+  MAX_CELLS: 100,
   MIN_ROWS: 1,
   MIN_COLS: 1,
 } as const;

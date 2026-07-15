@@ -5,9 +5,10 @@ import { Theme, TerminalStatus } from '../../shared/types';
 import { TranslationKey } from '../../shared/translations';
 import { getXtermTheme } from '../theme';
 import { loadXtermAddons } from '../lib/xtermAddons';
-import { MaximizeIcon, RefreshIcon, StopIcon } from './Icons';
+import { ClearIcon, MaximizeIcon, RefreshIcon, ScrollToBottomIcon, ScrollToTopIcon, StopIcon } from './Icons';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
+import { Tooltip } from './ui/tooltip';
 import '@xterm/xterm/css/xterm.css';
 
 interface TerminalCellProps {
@@ -19,6 +20,9 @@ interface TerminalCellProps {
   onMaximize: () => void;
   onInput: (data: string) => void;
   onResize: (cols: number, rows: number) => void;
+  onClear: () => void;
+  maxOutputLines: number;
+  onFocus: () => void;
   registerTerminalRef: (cellId: string, ref: { write: (data: string) => void; clear: () => void }, action: 'register' | 'unregister') => void;
   t: (key: TranslationKey) => string;
 }
@@ -32,6 +36,9 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
   onMaximize,
   onInput,
   onResize,
+  onClear,
+  maxOutputLines,
+  onFocus,
   registerTerminalRef,
   t,
 }) => {
@@ -40,6 +47,7 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
   const fitAddon = useRef<ReturnType<typeof loadXtermAddons>['fit'] | null>(null);
   const onInputRef = useRef(onInput);
   const onResizeRef = useRef(onResize);
+  const onFocusRef = useRef(onFocus);
   // Use external status directly to avoid setState in effect
 
   useEffect(() => {
@@ -50,6 +58,10 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
     onResizeRef.current = onResize;
   }, [onResize]);
 
+  useEffect(() => {
+    onFocusRef.current = onFocus;
+  }, [onFocus]);
+
   // Initialize terminal
   useEffect(() => {
     if (!terminalRef.current) return;
@@ -59,13 +71,16 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
       fontFamily: 'Consolas, "Courier New", monospace',
       theme: getXtermTheme(),
       cursorBlink: true,
-      scrollback: 5000,
+      scrollback: maxOutputLines,
       allowTransparency: true,
       cursorStyle: 'block',
     });
 
     const { fit } = loadXtermAddons(terminal);
     terminal.open(terminalRef.current);
+    const terminalElement = terminalRef.current;
+    const handleFocus = () => onFocusRef.current();
+    terminalElement.addEventListener('focusin', handleFocus);
 
     // Delay fit to ensure container has dimensions
     requestAnimationFrame(() => {
@@ -86,14 +101,22 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
     const ref = {
       write: (data: string) => terminal.write(data),
       clear: () => terminal.clear(),
+      focus: () => terminal.focus(),
     };
     registerTerminalRef(cell.id, ref, 'register');
 
     return () => {
+      terminalElement.removeEventListener('focusin', handleFocus);
       registerTerminalRef(cell.id, ref, 'unregister');
       terminal.dispose();
     };
   }, [cell.id, registerTerminalRef]);
+
+  useEffect(() => {
+    if (terminalInstance.current) {
+      terminalInstance.current.options.scrollback = maxOutputLines;
+    }
+  }, [maxOutputLines]);
 
   // Handle theme updates dynamically
   useEffect(() => {
@@ -137,6 +160,14 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
       window.removeEventListener('tg-webview-activated', fitTerminal);
     };
   }, []);
+
+  const handleScrollToTop = () => {
+    terminalInstance.current?.scrollToTop();
+  };
+
+  const handleScrollToBottom = () => {
+    terminalInstance.current?.scrollToBottom();
+  };
 
   // Don't render if cell is hidden (part of a merged area)
   if ((cell as TerminalCellType & { hidden?: boolean }).hidden) {
@@ -202,37 +233,76 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
             </span>
           </CardTitle>
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={onRestart}
-              title={t('restart')}
-            >
-              <RefreshIcon size={14} className="text-green-500" />
-            </Button>
+            <Tooltip content={t('scrollToTop')} side="bottom">
+              <Button
+                aria-label={t('scrollToTop')}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={handleScrollToTop}
+              >
+                <ScrollToTopIcon size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('scrollToBottom')} side="bottom">
+              <Button
+                aria-label={t('scrollToBottom')}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={handleScrollToBottom}
+              >
+                <ScrollToBottomIcon size={14} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('restart')} side="bottom">
+              <Button
+                aria-label={t('restart')}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={onRestart}
+              >
+                <RefreshIcon size={14} className="text-green-500" />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('clearOutput')} side="bottom">
+              <Button
+                aria-label={t('clearOutput')}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={onClear}
+              >
+                <ClearIcon size={14} />
+              </Button>
+            </Tooltip>
             {
               status !== 'stopped' && (
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7"
-                  onClick={onStop}
-                  title={t('stop')}
-                >
-                  <StopIcon size={14} className="text-red-500" />
-                </Button>
+                <Tooltip content={t('stop')} side="bottom">
+                  <Button
+                    aria-label={t('stop')}
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={onStop}
+                  >
+                    <StopIcon size={14} className="text-red-500" />
+                  </Button>
+                </Tooltip>
               )
             }
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-7"
-              onClick={onMaximize}
-              title={t('zoom')}
-            >
-              <MaximizeIcon size={14} />
-            </Button>
+            <Tooltip content={t('zoom')} side="bottom">
+              <Button
+                aria-label={t('zoom')}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7"
+                onClick={onMaximize}
+              >
+                <MaximizeIcon size={14} />
+              </Button>
+            </Tooltip>
           </div>
         </CardHeader>
         <CardContent className="flex-1 p-0 overflow-hidden relative">

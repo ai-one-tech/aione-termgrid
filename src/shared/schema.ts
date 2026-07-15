@@ -1,4 +1,9 @@
 import { z } from 'zod';
+import {
+  DEFAULT_MAX_OUTPUT_LINES,
+  MAX_MAX_OUTPUT_LINES,
+  MIN_MAX_OUTPUT_LINES,
+} from './outputLineBuffer';
 
 // Platform-specific command schema
 export const PlatformCommandSchema = z.object({
@@ -25,8 +30,8 @@ export const TerminalCellSchema = z.object({
 
 // Grid layout configuration
 export const GridLayoutSchema = z.object({
-  rows: z.number().int().min(1).max(20),
-  cols: z.number().int().min(1).max(20),
+  rows: z.number().int().min(1).max(10),
+  cols: z.number().int().min(1).max(10),
   colWidths: z.array(z.number().min(0.1)).optional(),
   rowHeights: z.array(z.number().min(0.1)).optional(),
 });
@@ -45,10 +50,11 @@ export const MergedCellSchema = z.object({
 export const TermGridConfigSchema = z.object({
   name: z.string().min(1).max(100),
   layout: GridLayoutSchema,
-  cells: z.array(TerminalCellSchema).min(1).max(50),
+  cells: z.array(TerminalCellSchema).min(1).max(100),
   mergedCells: z.array(MergedCellSchema).optional().default([]),
   language: z.string().optional().default('zh'),
   initialDelay: z.number().int().min(0).max(60000).default(2000),
+  maxOutputLines: z.number().int().min(MIN_MAX_OUTPUT_LINES).max(MAX_MAX_OUTPUT_LINES).default(DEFAULT_MAX_OUTPUT_LINES),
 });
 
 // Layout preset

@@ -1,7 +1,7 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { TermGridConfig, TerminalCell, MergedCell } from '../../shared/schema';
 import { Language } from '../../shared/types';
-import { TranslationKey } from '../../shared/translations';
+import { TRANSLATIONS, TranslationKey } from '../../shared/translations';
 import {
   Sheet,
   SheetContent,
@@ -13,6 +13,11 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import CellConfigDrawer from './CellConfigDrawer';
+import {
+  DEFAULT_MAX_OUTPUT_LINES,
+  MAX_MAX_OUTPUT_LINES,
+  MIN_MAX_OUTPUT_LINES,
+} from '../../shared/outputLineBuffer';
 
 interface SettingsPanelProps {
   config: TermGridConfig;
@@ -20,7 +25,6 @@ interface SettingsPanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (config: TermGridConfig) => void;
-  onChangeLanguage: (language: Language) => void;
   onTest: (cell: TerminalCell) => void;
   onStopTest: () => void;
   testOutput: string;
@@ -35,15 +39,16 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   open,
   onOpenChange,
   onSave,
-  onChangeLanguage,
   onTest,
   onStopTest,
   testOutput,
   testExitCode,
   registerTerminalRef,
-  t,
+  t: parentT,
 }) => {
   const [localConfig, setLocalConfig] = useState<TermGridConfig>(config);
+  const [draftRows, setDraftRows] = useState(String(config.layout.rows));
+  const [draftCols, setDraftCols] = useState(String(config.layout.cols));
   // Merge selection state: array of selected [row, col]
   const [selectedCells, setSelectedCells] = useState<[number, number][]>([]);
   // Merge mode toggle
@@ -51,18 +56,14 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
   // Cell config drawer state
   const [configDrawerOpen, setConfigDrawerOpen] = useState(false);
   const [editingCellId, setEditingCellId] = useState<string | null>(null);
-
-  // 面板打开或关闭时始终从最新配置重新初始化，丢弃未保存的草稿。
-  useEffect(() => {
-    setLocalConfig(config);
-
-    if (!open) {
-      setSelectedCells([]);
-      setMergeMode(false);
-      setConfigDrawerOpen(false);
-      setEditingCellId(null);
-    }
-  }, [config, open]);
+  const [draggedCell, setDraggedCell] = useState<[number, number] | null>(null);
+  const [dragOverCell, setDragOverCell] = useState<[number, number] | null>(null);
+  const [wasDragging, setWasDragging] = useState(false);
+  const draftLanguage = (localConfig.language as Language) || language;
+  const t = useCallback(
+    (key: TranslationKey) => TRANSLATIONS[draftLanguage]?.[key] || parentT(key),
+    [draftLanguage, parentT]
+  );
 
   // Update layout
   const updateLayout = (rows: number, cols: number) => {
@@ -80,12 +81,16 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
     const oldRows = localConfig.layout.rows;
     const oldCols = localConfig.layout.cols;
     const spatialMap = new Map<string, TerminalCell>();
+    const usedCellIds = new Set<string>();
     
     localConfig.cells.forEach((cell, index) => {
       const r = Math.floor(index / oldCols);
       const c = index % oldCols;
       if (r < oldRows && c < oldCols) {
         spatialMap.set(`${r},${c}`, cell);
+        if (r < rows && c < cols) {
+          usedCellIds.add(cell.id);
+        }
       }
     });
 
@@ -101,8 +106,16 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         } else {
           // New position, initialize with default
           const newIndex = r * cols + c + 1;
+          const baseId = `cell-${r}-${c}`;
+          let cellId = baseId;
+          let suffix = 1;
+          while (usedCellIds.has(cellId)) {
+            cellId = `${baseId}-${suffix}`;
+            suffix += 1;
+          }
+          usedCellIds.add(cellId);
           newCells.push({
-            id: `cell-${r}-${c}`, // Deterministic ID based on position
+            id: cellId,
             title: `Terminal ${newIndex}`,
             cwd: '.',
             order: newIndex,
@@ -114,11 +127,34 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
     const updatedConfig = {
       ...localConfig,
-      layout: { ...localConfig.layout, rows, cols },
+      layout: {
+        ...localConfig.layout,
+        rows,
+        cols,
+        colWidths: undefined,
+        rowHeights: undefined,
+      },
       cells: newCells,
       mergedCells: validMergedCells,
     };
     setLocalConfig(updatedConfig);
+    setDraftRows(String(rows));
+    setDraftCols(String(cols));
+  };
+
+  const parseLayoutDimension = (value: string): number | null => {
+    if (!/^\d+$/.test(value)) return null;
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed >= 1 && parsed <= 10 ? parsed : null;
+  };
+
+  const pendingRows = parseLayoutDimension(draftRows);
+  const pendingCols = parseLayoutDimension(draftCols);
+  const hasValidPendingLayout = pendingRows !== null && pendingCols !== null;
+
+  const handleApplyLayout = () => {
+    if (pendingRows === null || pendingCols === null) return;
+    updateLayout(pendingRows, pendingCols);
   };
 
   // Update cell
@@ -227,6 +263,8 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   // Handle grid cell click
   const handleGridCellClick = (row: number, col: number) => {
+    if (wasDragging) return;
+
     if (mergeMode) {
       handleMergeCellClick(row, col);
     } else {
@@ -247,6 +285,57 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
         }
       }
     }
+  };
+
+  const handleDragStart = (row: number, col: number, event: React.DragEvent<HTMLDivElement>) => {
+    if (mergeMode || isInMergedCell(row, col)) {
+      event.preventDefault();
+      return;
+    }
+
+    setWasDragging(true);
+    setDraggedCell([row, col]);
+    setDragOverCell(null);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', `${row},${col}`);
+  };
+
+  const handleDragOver = (row: number, col: number, event: React.DragEvent<HTMLDivElement>) => {
+    if (!draggedCell || mergeMode || isInMergedCell(row, col)) {
+      setDragOverCell(null);
+      return;
+    }
+
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragOverCell([row, col]);
+  };
+
+  const handleDrop = (row: number, col: number, event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+
+    if (!draggedCell || mergeMode || isInMergedCell(row, col)) return;
+
+    const [sourceRow, sourceCol] = draggedCell;
+    if (isInMergedCell(sourceRow, sourceCol)) return;
+
+    const sourceIndex = sourceRow * localConfig.layout.cols + sourceCol;
+    const targetIndex = row * localConfig.layout.cols + col;
+    if (sourceIndex !== targetIndex) {
+      const cells = [...localConfig.cells];
+      [cells[sourceIndex], cells[targetIndex]] = [cells[targetIndex], cells[sourceIndex]];
+      setLocalConfig({ ...localConfig, cells });
+    }
+
+    setDragOverCell(null);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedCell(null);
+    setDragOverCell(null);
+    window.setTimeout(() => {
+      setWasDragging(false);
+    }, 0);
   };
 
   // Handle merge cell click
@@ -343,7 +432,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
   return (
     <div data-testid="SettingsPanel">
-      <Sheet open={open} onOpenChange={onOpenChange} className="sm:max-w-lg">
+      <Sheet open={open} onOpenChange={onOpenChange} className="w-[80vw] max-w-none sm:max-w-none">
         <SheetContent className="w-full p-0 flex flex-col h-full">
           {/* Fixed header */}
           <SheetHeader className="p-6 pt-1 pb-4 shrink-0">
@@ -359,8 +448,11 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
             <div className="space-y-2">
               <Label>{t('interfaceLanguage')}</Label>
               <select
-                value={language}
-                onChange={(e) => onChangeLanguage(e.target.value as Language)}
+                value={draftLanguage}
+                onChange={(e) => setLocalConfig({
+                  ...localConfig,
+                  language: e.target.value as Language,
+                })}
                 className="w-full rounded-md border border-input bg-secondary px-3 py-2 text-sm text-foreground ring-offset-background focus:outline-none focus:ring-2 focus:ring-[var(--vscode-focusBorder,var(--editor-foreground, #007fd4))] focus:ring-offset-2"
               >
                 <option value="zh">中文</option>
@@ -373,12 +465,16 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <Label>{t('quickLayout')}</Label>
               <div className="flex flex-wrap gap-2">
                 {[
-                  { name: '2x1', rows: 2, cols: 1 },
+                  { name: '2x1', rows: 1, cols: 2 },
                   { name: '2x2', rows: 2, cols: 2 },
-                  { name: '3x2', rows: 3, cols: 2 },
+                  { name: '2x5', rows: 5, cols: 2 },
+                  { name: '2x6', rows: 6, cols: 2 },
+                  { name: '2x8', rows: 8, cols: 2 },
+                  { name: '2x10', rows: 10, cols: 2 },
+                  { name: '3x2', rows: 2, cols: 3 },
                   { name: '3x3', rows: 3, cols: 3 },
-                  { name: '4x2', rows: 4, cols: 2 },
-                  { name: '4x3', rows: 4, cols: 3 },
+                  { name: '4x2', rows: 2, cols: 4 },
+                  { name: '4x3', rows: 3, cols: 4 },
                   { name: '4x4', rows: 4, cols: 4 },
                 ].map((preset) => (
                   <Button
@@ -405,11 +501,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <Input
                   type="number"
                   min={1}
-                  max={4}
-                  value={localConfig.layout.cols}
-                  onChange={(e) =>
-                    updateLayout(localConfig.layout.rows, parseInt(e.target.value) || 1)
-                  }
+                  max={10}
+                  value={draftCols}
+                  onChange={(e) => setDraftCols(e.target.value)}
                 />
               </div>
               <div className="space-y-2">
@@ -417,13 +511,24 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 <Input
                   type="number"
                   min={1}
-                  max={4}
-                  value={localConfig.layout.rows}
-                  onChange={(e) =>
-                    updateLayout(parseInt(e.target.value) || 1, localConfig.layout.cols)
-                  }
+                  max={10}
+                  value={draftRows}
+                  onChange={(e) => setDraftRows(e.target.value)}
                 />
               </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleApplyLayout}
+                disabled={!hasValidPendingLayout}
+              >
+                {t('applyLayout')}
+              </Button>
+              {!hasValidPendingLayout && (
+                <p className="text-xs text-red-400">{t('layoutRangeError')}</p>
+              )}
             </div>
 
             {/* Initial Delay */}
@@ -446,6 +551,28 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </p>
             </div>
 
+            <div className="space-y-2">
+              <Label>{t('maxOutputLines')}</Label>
+              <Input
+                type="number"
+                min={MIN_MAX_OUTPUT_LINES}
+                max={MAX_MAX_OUTPUT_LINES}
+                value={localConfig.maxOutputLines ?? DEFAULT_MAX_OUTPUT_LINES}
+                onChange={(e) =>
+                  setLocalConfig({
+                    ...localConfig,
+                    maxOutputLines: Math.min(
+                      MAX_MAX_OUTPUT_LINES,
+                      Math.max(MIN_MAX_OUTPUT_LINES, parseInt(e.target.value) || DEFAULT_MAX_OUTPUT_LINES)
+                    ),
+                  })
+                }
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('maxOutputLinesDescription')}
+              </p>
+            </div>
+
             {/* Grid Preview with Click to Configure */}
             <div className="space-y-4">
               <div>
@@ -454,10 +581,11 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
               </div>
 
               <div
-                className="grid"
+                className="grid w-full"
                 style={{
-                  gridTemplateColumns: `repeat(${localConfig.layout.cols}, 100px)`,
-                  gridTemplateRows: `repeat(${localConfig.layout.rows}, 100px)`,
+                  aspectRatio: '16 / 10',
+                  gridTemplateColumns: `repeat(${localConfig.layout.cols}, minmax(0, 1fr))`,
+                  gridTemplateRows: `repeat(${localConfig.layout.rows}, minmax(0, 1fr))`,
                   gap: '8px',
                 }}
               >
@@ -468,6 +596,9 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                     const selected = isCellSelected(row, col);
                     const cellIndex = getCellIndex(row, col);
                     const cellData = getCellData(row, col);
+                    const canDrag = !mergeMode && !merged;
+                    const isDragSource = draggedCell?.[0] === row && draggedCell?.[1] === col;
+                    const isDragTarget = dragOverCell?.[0] === row && dragOverCell?.[1] === col;
 
                     // If this cell is part of a merged area but not the start, don't render it
                     if (merged && !mergedStart) {
@@ -476,14 +607,20 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
 
                     let cellClass = 'rounded-md border-2 flex flex-col items-center justify-center cursor-pointer transition-all relative overflow-hidden';
                     if (mergeMode && selected) cellClass += ' bg-[var(--vscode-list-hoverBackground,var(--editor-background, #2a2d2e))] border-[#22c55e] shadow-md scale-[1.02]';
+                    else if (isDragTarget) cellClass += ' bg-card border-ring shadow-md scale-[1.02]';
                     else if (mergeMode) cellClass += ' bg-card border-border hover:bg-[var(--vscode-list-hoverBackground,var(--editor-background, #2a2d2e))] hover:border-ring';
                     else cellClass += ' bg-card border-border hover:bg-[var(--vscode-list-hoverBackground,var(--editor-background, #2a2d2e))] hover:border-ring';
+                    if (canDrag) cellClass += ' cursor-grab active:cursor-grabbing';
+                    if (isDragSource) cellClass += ' opacity-50';
 
                     // Calculate grid span for merged cells
                     const gridStyle: React.CSSProperties = {
                       width: '100%',
                       height: '100%',
                     };
+                    if (cellData?.borderColor && !selected && !isDragTarget) {
+                      gridStyle.borderColor = `${cellData.borderColor}80`;
+                    }
                     if (mergedStart) {
                       const rowSpan = mergedStart.endRow - mergedStart.startRow + 1;
                       const colSpan = mergedStart.endCol - mergedStart.startCol + 1;
@@ -498,6 +635,11 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                         style={gridStyle}
                         data-row={row}
                         data-col={col}
+                        draggable={canDrag}
+                        onDragStart={(event) => handleDragStart(row, col, event)}
+                        onDragOver={(event) => handleDragOver(row, col, event)}
+                        onDrop={(event) => handleDrop(row, col, event)}
+                        onDragEnd={handleDragEnd}
                         onClick={() => handleGridCellClick(row, col)}
                         title={
                           mergeMode
@@ -506,42 +648,28 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                               : 'Click to select for merge'
                             : mergedStart
                               ? `Click to configure merged cell (${mergedStart.startRow},${mergedStart.startCol}) → (${mergedStart.endRow},${mergedStart.endCol})`
-                              : `Click to configure cell ${cellIndex}`
+                              : t('clickToConfigureAndDrag')
                         }
                       >
-                        {/* Cell content */}
-                        <div className="flex flex-col items-center gap-1 w-full px-2">
-                          {mergeMode ? (
-                            <span className="text-sm text-muted-foreground">
-                              {cellIndex}
-                            </span>
-                          ) : (
-                            <>
-                              <span 
-                                className="text-xs font-medium text-foreground truncate w-full text-center px-1"
-                                title={cellData?.title || `Terminal ${cellIndex}`}
-                              >
-                                {cellData?.title || `Terminal ${cellIndex}`}
-                              </span>
-                              <span className="text-[10px] text-muted-foreground">
-                                {cellIndex}
-                              </span>
-                              {/* Edit icon on hover */}
-                              <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground">
-                                  <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
-                                </svg>
-                              </div>
-                            </>
-                          )}
-                        </div>
+                        <span className="absolute top-1 left-1 text-[10px] text-muted-foreground">
+                          {mergedStart ? getMergedCellIndices(mergedStart) : cellIndex}
+                        </span>
 
-                        {/* Merge indicator */}
-                        {mergedStart && !mergeMode && (
-                          <div className="absolute bottom-1 left-1">
-                            <span className="text-[10px] text-muted-foreground">
-                              {getMergedCellIndices(mergedStart)}
+                        {/* Cell content */}
+                        {!mergeMode && (
+                          <div className="flex flex-col items-center gap-1 w-full px-2">
+                            <span
+                              className="text-xs font-medium text-foreground truncate w-full text-center px-1"
+                              title={cellData?.title || `Terminal ${cellIndex}`}
+                            >
+                              {cellData?.title || `Terminal ${cellIndex}`}
                             </span>
+                            {/* Edit icon on hover */}
+                            <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-muted-foreground">
+                                <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+                              </svg>
+                            </div>
                           </div>
                         )}
 
@@ -635,7 +763,7 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
                               Terminal {startIndex}{startIndex !== endIndex ? ` ~ ${endIndex}` : ''}
                             </span>
                             <span className="text-xs text-muted-foreground">
-                              {language === 'zh'
+                              {draftLanguage === 'zh'
                                 ? `第${m.startRow + 1}行 第${m.startCol + 1}列 → 第${m.endRow + 1}行 第${m.endCol + 1}列 (${rowCount}×${colCount})`
                                 : `Row ${m.startRow + 1} Col ${m.startCol + 1} → Row ${m.endRow + 1} Col ${m.endCol + 1} (${rowCount}×${colCount})`
                               }
@@ -675,18 +803,20 @@ const SettingsPanel: React.FC<SettingsPanelProps> = ({
       </Sheet>
 
       {/* Cell Config Drawer */}
-      <CellConfigDrawer
-        cell={editingCell}
-        open={configDrawerOpen}
-        onOpenChange={setConfigDrawerOpen}
-        onSave={updateCell}
-        onTest={onTest}
-        onStopTest={onStopTest}
-        testOutput={testOutput}
-        testExitCode={testExitCode}
-        registerTerminalRef={registerTerminalRef}
-        t={t}
-      />
+      {configDrawerOpen && (
+        <CellConfigDrawer
+          cell={editingCell}
+          open={configDrawerOpen}
+          onOpenChange={setConfigDrawerOpen}
+          onSave={updateCell}
+          onTest={onTest}
+          onStopTest={onStopTest}
+          testOutput={testOutput}
+          testExitCode={testExitCode}
+          registerTerminalRef={registerTerminalRef}
+          t={t}
+        />
+      )}
     </div>
   );
 };

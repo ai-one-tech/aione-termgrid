@@ -9,10 +9,7 @@ const Sheet = React.forwardRef<
 
   return (
     <div data-testid="sheet" className="fixed inset-0 z-50" ref={ref} {...props}>
-      <div
-        className="fixed inset-0 bg-black/80"
-        onClick={() => onOpenChange?.(false)}
-      />
+      <div className="fixed inset-0 bg-black/80" />
       <div className={cn(
         "fixed right-0 top-0 z-50 h-full w-full bg-[var(--vscode-editor-background,#1e1e1e)] shadow-lg transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right sm:max-w-lg flex flex-col",
         className

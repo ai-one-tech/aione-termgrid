@@ -4,6 +4,7 @@ import { ConfigManager } from '../config/configManager';
 import { TermGridConfig, TermGridConfigSchema } from '../../shared/schema';
 import { TerminalStatus } from '../../shared/types';
 import { PtyManager } from '../terminal/ptyManager';
+import { DEFAULT_MAX_OUTPUT_LINES } from '../../shared/outputLineBuffer';
 
 interface SharedEditorState {
   ptyManager: PtyManager;
@@ -50,6 +51,7 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
       const ptyManager = new PtyManager({
         workspaceRoot,
         getInitialDelay: () => editorRegistry.get(filePath)?.config?.initialDelay ?? 2000,
+        getMaxOutputLines: () => editorRegistry.get(filePath)?.config?.maxOutputLines ?? DEFAULT_MAX_OUTPUT_LINES,
         onData: (cellId: string, data: string) => {
           this.broadcast(filePath, {
             type: 'terminal:data',
@@ -95,6 +97,7 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
         const newConfig = this.parseConfig(document);
         if (newConfig && state) {
           state.config = newConfig;
+          state.ptyManager.setMaxOutputLines(newConfig.maxOutputLines);
           this.configManager.updateCache(filePath, newConfig);
           this.broadcast(filePath, {
             type: 'config:updated',
@@ -108,6 +111,25 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
       if (!state) return;
       
       switch (message.type) {
+        case 'config:requestSavedSnapshot':
+          try {
+            const content = await vscode.workspace.fs.readFile(document.uri);
+            const parsed = YAML.parse(Buffer.from(content).toString('utf8'));
+            const config = TermGridConfigSchema.parse(parsed);
+            postMessage({
+              type: 'config:savedSnapshot',
+              payload: { config },
+            });
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : String(error);
+            console.error(`Failed to read saved config from ${filePath}:`, error);
+            vscode.window.showErrorMessage(`Failed to read saved config: ${errorMessage}`);
+            postMessage({
+              type: 'config:savedSnapshotError',
+              payload: { message: errorMessage },
+            });
+          }
+          break;
         case 'config:save':
           await this.handleSaveConfig(document, message.payload.config);
           break;
@@ -131,6 +153,20 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
           if (state.config) {
             await this.handleTerminalRestartAll(ptyManager, state.config);
           }
+          break;
+        case 'terminal:clear':
+          ptyManager.clearBuffer(message.payload.cellId);
+          this.broadcast(filePath, {
+            type: 'terminal:cleared',
+            payload: { cellId: message.payload.cellId },
+          });
+          break;
+        case 'terminal:clearAll':
+          ptyManager.clearAllBuffers();
+          this.broadcast(filePath, {
+            type: 'terminal:allCleared',
+            payload: {},
+          });
           break;
         case 'terminal:input':
           await this.handleTerminalInput(ptyManager, message.payload.cellId, message.payload.data);
@@ -440,6 +476,7 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
         const state = editorRegistry.get(filePath);
         if (state) {
           state.config = config;
+          state.ptyManager.setMaxOutputLines(config.maxOutputLines);
         }
 
         // Update config manager cache

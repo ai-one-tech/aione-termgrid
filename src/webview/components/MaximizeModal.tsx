@@ -14,7 +14,9 @@ import {
 } from './ui/dialog';
 import TerminalSearch from './TerminalSearch';
 import { Search } from 'lucide-react';
+import { ClearIcon, ScrollToBottomIcon, ScrollToTopIcon } from './Icons';
 import { Button } from './ui/button';
+import { Tooltip } from './ui/tooltip';
 import '@xterm/xterm/css/xterm.css';
 
 interface MaximizeModalProps {
@@ -25,6 +27,9 @@ interface MaximizeModalProps {
   onOpenChange: (open: boolean) => void;
   onInput: (data: string) => void;
   onResize: (cols: number, rows: number) => void;
+  onClear: () => void;
+  maxOutputLines: number;
+  onFocus: () => void;
   registerTerminalRef: (cellId: string, ref: { write: (data: string) => void; clear: () => void }, action: 'register' | 'unregister') => void;
   t: (key: TranslationKey) => string;
 }
@@ -37,14 +42,22 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
   onOpenChange,
   onInput,
   onResize,
+  onClear,
+  maxOutputLines,
+  onFocus,
   registerTerminalRef,
   t,
 }) => {
   const terminalRef = useRef<HTMLDivElement>(null);
   const terminalInstance = useRef<Terminal | null>(null);
   const fitAddon = useRef<ReturnType<typeof loadXtermAddons>['fit'] | null>(null);
+  const onFocusRef = useRef(onFocus);
   const [searchAddon, setSearchAddon] = useState<SearchAddon | null>(null);
   const [showSearch, setShowSearch] = useState(false);
+
+  useEffect(() => {
+    onFocusRef.current = onFocus;
+  }, [onFocus]);
 
   // Initialize terminal
   useEffect(() => {
@@ -55,13 +68,16 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
       fontFamily: 'Consolas, "Courier New", monospace',
       theme: getXtermTheme(),
       cursorBlink: true,
-      scrollback: 10000,
+      scrollback: maxOutputLines,
       allowTransparency: true,
       cursorStyle: 'block',
     });
 
     const { fit, search } = loadXtermAddons(terminal, { enableSearch: true });
     terminal.open(terminalRef.current);
+    const terminalElement = terminalRef.current;
+    const handleFocus = () => onFocusRef.current();
+    terminalElement.addEventListener('focusin', handleFocus);
 
     // Delay fit to ensure container has dimensions
     requestAnimationFrame(() => {
@@ -82,15 +98,23 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
     const ref = {
       write: (data: string) => terminal.write(data),
       clear: () => terminal.clear(),
+      focus: () => terminal.focus(),
     };
     registerTerminalRef(cell.id, ref, 'register');
 
     return () => {
+      terminalElement.removeEventListener('focusin', handleFocus);
       registerTerminalRef(cell.id, ref, 'unregister');
       setSearchAddon(null);
       terminal.dispose();
     };
   }, [cell, open, theme, onInput, onResize, registerTerminalRef]);
+
+  useEffect(() => {
+    if (terminalInstance.current) {
+      terminalInstance.current.options.scrollback = maxOutputLines;
+    }
+  }, [maxOutputLines]);
 
   // Handle resize
   useEffect(() => {
@@ -158,6 +182,14 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
     }
   };
 
+  const handleScrollToTop = () => {
+    terminalInstance.current?.scrollToTop();
+  };
+
+  const handleScrollToBottom = () => {
+    terminalInstance.current?.scrollToBottom();
+  };
+
   if (!cell) {
     return null;
   }
@@ -182,15 +214,50 @@ const MaximizeModal: React.FC<MaximizeModalProps> = ({
           </DialogTitle>
           
           <div className="flex items-center gap-2 pr-8">
-            <Button
-              variant={showSearch ? 'secondary' : 'ghost'}
-              size="icon"
-              className="h-8 w-8"
-              onClick={() => setShowSearch(!showSearch)}
-              title="Search (Ctrl+F)"
-            >
-              <Search className="w-4 h-4" />
-            </Button>
+            <Tooltip content={t('clearOutput')} side="bottom">
+              <Button
+                aria-label={t('clearOutput')}
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={onClear}
+              >
+                <ClearIcon size={16} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('scrollToTop')} side="bottom">
+              <Button
+                aria-label={t('scrollToTop')}
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={handleScrollToTop}
+              >
+                <ScrollToTopIcon size={16} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('scrollToBottom')} side="bottom">
+              <Button
+                aria-label={t('scrollToBottom')}
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={handleScrollToBottom}
+              >
+                <ScrollToBottomIcon size={16} />
+              </Button>
+            </Tooltip>
+            <Tooltip content={t('searchTerminal')} side="left">
+              <Button
+                aria-label={t('searchTerminal')}
+                variant={showSearch ? 'secondary' : 'ghost'}
+                size="icon"
+                className="h-8 w-8"
+                onClick={() => setShowSearch(!showSearch)}
+              >
+                <Search className="w-4 h-4" />
+              </Button>
+            </Tooltip>
           </div>
         </DialogHeader>
         

@@ -23,6 +23,7 @@ import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.ui.jcef.JBCefBrowserBase
 import com.intellij.ui.jcef.JBCefJSQuery
 import org.aione.termgrid.terminal.JetBrainsPtyManager
+import org.aione.termgrid.terminal.OutputLineBuffer
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
 import org.cef.handler.CefDisplayHandlerAdapter
@@ -224,6 +225,9 @@ class TermGridFileEditor(
                 // Sync any active terminal states
                 syncActiveTerminals()
             }
+            "config:requestSavedSnapshot" -> {
+                sendSavedConfigSnapshot()
+            }
             "config:save" -> {
                 val configObj = payload.getAsJsonObject("config")
                 if (configObj != null) {
@@ -265,6 +269,17 @@ class TermGridFileEditor(
                 val cells = getAllCells()
                 ptyManager.restartAll(cells)
             }
+            "terminal:clear" -> {
+                val cellId = payload.get("cellId")?.asString
+                if (cellId != null) {
+                    ptyManager.clearBuffer(cellId)
+                    sendToWebview("terminal:cleared", mapOf("cellId" to cellId))
+                }
+            }
+            "terminal:clearAll" -> {
+                ptyManager.clearAllBuffers()
+                sendToWebview("terminal:allCleared", emptyMap<String, Any>())
+            }
             "terminal:input" -> {
                 val cellId = payload.get("cellId")?.asString
                 val data = payload.get("data")?.asString
@@ -303,9 +318,30 @@ class TermGridFileEditor(
                     mapOf("name" to file.nameWithoutExtension, "cells" to emptyList<Any>())
                 }
                 currentConfig = parsedYaml
+                ptyManager.setMaxOutputLines(getMaxOutputLines(parsedYaml))
                 sendToWebview("config:loaded", mapOf("config" to parsedYaml))
             } catch (e: Exception) {
                 e.printStackTrace()
+            }
+        }
+    }
+
+    private fun sendSavedConfigSnapshot() {
+        ApplicationManager.getApplication().executeOnPooledThread {
+            try {
+                val content = ApplicationManager.getApplication().runReadAction<String> {
+                    String(file.contentsToByteArray(), StandardCharsets.UTF_8)
+                }
+                val savedConfig = yaml.load<Map<String, Any>>(content)
+                    ?: throw IllegalArgumentException("配置文件为空")
+                sendToWebview("config:savedSnapshot", mapOf("config" to savedConfig))
+            } catch (e: Exception) {
+                val errorMessage = e.message ?: "读取已保存配置失败"
+                println("[TermGridFileEditor] Failed to read saved config: $errorMessage")
+                ApplicationManager.getApplication().invokeLater {
+                    Messages.showErrorDialog(project, "读取已保存配置失败：$errorMessage", "TermGrid")
+                }
+                sendToWebview("config:savedSnapshotError", mapOf("message" to errorMessage))
             }
         }
     }
@@ -362,6 +398,7 @@ class TermGridFileEditor(
     private fun saveConfig(configObj: JsonObject) {
         val configMap = gson.fromJson(configObj, Map::class.java) ?: return
         currentConfig = configMap as? Map<String, Any>
+        ptyManager.setMaxOutputLines(getMaxOutputLines(currentConfig))
         WriteCommandAction.runWriteCommandAction(project) {
             try {
                 val yamlString = yaml.dump(configMap)
@@ -379,6 +416,7 @@ class TermGridFileEditor(
         val configMap = gson.fromJson(configObj, Map::class.java) as MutableMap<Any, Any>
         configMap["name"] = name
         currentConfig = configMap as? Map<String, Any>
+        ptyManager.setMaxOutputLines(getMaxOutputLines(currentConfig))
         
         WriteCommandAction.runWriteCommandAction(project) {
             try {
@@ -402,6 +440,15 @@ class TermGridFileEditor(
 
     private fun sendToWebview(type: String, payload: Any) {
         broadcastToWebview(gson.toJson(mapOf("type" to type, "payload" to payload)))
+    }
+
+    private fun getMaxOutputLines(config: Map<String, Any>?): Int {
+        val configuredValue = (config?.get("maxOutputLines") as? Number)?.toInt()
+            ?: OutputLineBuffer.DEFAULT_MAX_LINES
+        return configuredValue.coerceIn(
+            OutputLineBuffer.MIN_MAX_LINES,
+            OutputLineBuffer.MAX_MAX_LINES
+        )
     }
 
     private fun broadcastToWebview(messageJson: String) {

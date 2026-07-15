@@ -7,6 +7,10 @@ import { TerminalCell } from '../../shared/schema';
 import { TerminalStatus } from '../../shared/types';
 import { getDefaultShell, resolveCommandText, resolveCwd } from './shellResolver';
 import { ExecutionQueue } from './executionQueue';
+import {
+  DEFAULT_MAX_OUTPUT_LINES,
+  OutputLineBuffer,
+} from '../../shared/outputLineBuffer';
 
 /**
  * Lazy-load node-pty to prevent extension activation failure
@@ -68,14 +72,15 @@ export interface PtyProcess {
   cell: TerminalCell;
   status: TerminalStatus;
   startTime: number;
-  buffer: string[];
+  buffer: OutputLineBuffer;
 }
 
-const MAX_BUFFER_LINES = 1000;
+const TEST_MAX_OUTPUT_LINES = 10000;
 
 export interface PtyManagerOptions {
   workspaceRoot?: string;
   getInitialDelay?: () => number;
+  getMaxOutputLines?: () => number;
   onData: (cellId: string, data: string) => void;
   onStatusChange: (cellId: string, status: TerminalStatus) => void;
   onExit: (cellId: string, code: number) => void;
@@ -177,7 +182,7 @@ export class PtyManager {
         cell,
         status: 'running',
         startTime: Date.now(),
-        buffer: [],
+        buffer: new OutputLineBuffer(TEST_MAX_OUTPUT_LINES),
       };
 
       ptyProcess.onData((data: string) => {
@@ -231,12 +236,6 @@ export class PtyManager {
     try {
       this.options.onStatusChange(cell.id, 'pending');
       
-      // Ensure buffer is clean for a new run
-      const existingProcess = this.processes.get(cell.id);
-      if (existingProcess) {
-        existingProcess.buffer = [];
-      }
-
       const shellCmd = getDefaultShell();
       const initialCommand = resolveCommandText(cell.command ?? { default: '' });
       let cwd = resolveCwd(cell.cwd, this.options.workspaceRoot);
@@ -294,15 +293,13 @@ export class PtyManager {
         cell,
         status: 'running',
         startTime: Date.now(),
-        buffer: [],
+        buffer: new OutputLineBuffer(
+          this.options.getMaxOutputLines?.() ?? DEFAULT_MAX_OUTPUT_LINES
+        ),
       };
 
       ptyProcess.onData((data: string) => {
-        // Store in buffer
-        processData.buffer.push(data);
-        if (processData.buffer.length > MAX_BUFFER_LINES) {
-          processData.buffer.shift();
-        }
+        processData.buffer.append(data);
         this.options.onData(cell.id, data);
       });
 
@@ -494,7 +491,23 @@ export class PtyManager {
    */
   getBuffer(cellId: string): string {
     const processData = this.processes.get(cellId);
-    return processData ? processData.buffer.join('') : '';
+    return processData ? processData.buffer.toString() : '';
+  }
+
+  setMaxOutputLines(maxLines: number): void {
+    for (const processData of this.processes.values()) {
+      processData.buffer.setMaxLines(maxLines);
+    }
+  }
+
+  clearBuffer(cellId: string): void {
+    this.processes.get(cellId)?.buffer.clear();
+  }
+
+  clearAllBuffers(): void {
+    for (const processData of this.processes.values()) {
+      processData.buffer.clear();
+    }
   }
 
   /**
