@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { TermGridConfig } from '../../shared/schema';
 import { TranslationKey } from '../../shared/translations';
-import { RefreshIcon, SaveIcon, SettingsIcon, StopIcon, CopyIcon } from './Icons';
+import { RefreshIcon, SaveIcon, SettingsIcon, StopIcon, CopyIcon, ClearIcon } from './Icons';
 import { Button } from './ui/button';
+import { Tooltip } from './ui/tooltip';
 
 interface ModifiedField {
   path: string;
@@ -21,6 +22,7 @@ interface FloatingToolbarProps {
   onSaveAs: () => void;
   onStopAll: () => void;
   onRestartAll: () => void;
+  onClearAll: () => void;
   onOpenSettings: () => void;
   onReloadWebview?: () => void;
   t: (key: TranslationKey) => string;
@@ -33,6 +35,7 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onSaveAs,
   onStopAll,
   onRestartAll,
+  onClearAll,
   onOpenSettings,
   onReloadWebview,
   t,
@@ -97,34 +100,47 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
       <div className="flex items-center gap-1">
 
         {(window as VSCodeDevWindow).__VSCODE_IS_DEV__ && (
-          <>
+          <Tooltip content={t('reloadWebview')} side="bottom">
             <Button 
+              aria-label={t('reloadWebview')}
               variant="ghost" 
               size="icon" 
               onClick={onReloadWebview} 
-              title="Reload Webview (Dev)"
               className="text-amber-500 hover:text-amber-600"
             >
               <RefreshIcon size={14} />
             </Button>
-          </>
+          </Tooltip>
         )}
         
-        <Button variant="ghost" size="icon" onClick={onRestartAll} title={t('restart')}>
-          <RefreshIcon size={14} className="text-green-500" />
-        </Button>
-        <Button variant="ghost" size="icon" onClick={onStopAll} title={t('stop')}>
-          <StopIcon size={14} className="text-red-500" />
-        </Button>
+        <Tooltip content={t('restart')} side="bottom">
+          <Button aria-label={t('restart')} variant="ghost" size="icon" onClick={onRestartAll}>
+            <RefreshIcon size={14} className="text-green-500" />
+          </Button>
+        </Tooltip>
+        <Tooltip content={t('clearAllOutputs')} side="bottom">
+          <Button aria-label={t('clearAllOutputs')} variant="ghost" size="icon" onClick={onClearAll}>
+            <ClearIcon size={14} />
+          </Button>
+        </Tooltip>
+        <Tooltip content={t('stop')} side="bottom">
+          <Button aria-label={t('stop')} variant="ghost" size="icon" onClick={onStopAll}>
+            <StopIcon size={14} className="text-red-500" />
+          </Button>
+        </Tooltip>
 
         <div className="w-px h-5 bg-border mx-1" />
 
-        <Button variant="ghost" size="icon" onClick={onSaveAs} title={t('saveAs')}>
-          <CopyIcon size={14} />
-        </Button>
-        <Button variant="ghost" size="icon" onClick={onOpenSettings} title={t('settings')}>
-          <SettingsIcon size={14} />
-        </Button>
+        <Tooltip content={t('saveAs')} side="bottom">
+          <Button aria-label={t('saveAs')} variant="ghost" size="icon" onClick={onSaveAs}>
+            <CopyIcon size={14} />
+          </Button>
+        </Tooltip>
+        <Tooltip content={t('settings')} side="bottom">
+          <Button aria-label={t('settings')} variant="ghost" size="icon" onClick={onOpenSettings}>
+            <SettingsIcon size={14} />
+          </Button>
+        </Tooltip>
 
       </div>
     </div>

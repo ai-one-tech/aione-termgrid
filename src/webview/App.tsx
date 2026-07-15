@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { TermGridConfig, TerminalCell } from '../shared/schema';
-import { ExtensionMessage, WebviewMessage, TerminalStatus, Theme, Language } from '../shared/types';
+import { WebviewMessage, TerminalStatus, Theme, Language } from '../shared/types';
 import { TRANSLATIONS, TranslationKey } from '../shared/translations';
 import FloatingToolbar from './components/FloatingToolbar';
 import TerminalGrid from './components/TerminalGrid';
@@ -15,12 +15,22 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Button } from './components/ui/button';
 
 import { HostBridge } from './lib/bridge';
+import {
+  DEFAULT_MAX_OUTPUT_LINES,
+  OutputLineBuffer,
+} from '../shared/outputLineBuffer';
 
 interface AppProps {
   bridge: HostBridge;
 }
 
-const MAX_TERMINAL_BUFFER_LENGTH = 200_000;
+const TEST_MAX_OUTPUT_LINES = 10000;
+
+type TerminalRef = {
+  write: (data: string) => void;
+  clear: () => void;
+  focus?: () => void;
+};
 
 // Type for tracking modified fields
 type ModifiedField = {
@@ -69,6 +79,8 @@ const App: React.FC<AppProps> = ({ bridge }) => {
   const [isDirty, setIsDirty] = useState(false);
   const [modifiedFields, setModifiedFields] = useState<ModifiedField[]>([]);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsConfig, setSettingsConfig] = useState<TermGridConfig | null>(null);
+  const [isLoadingSettings, setIsLoadingSettings] = useState(false);
   const [maximizedCell, setMaximizedCell] = useState<TerminalCell | null>(null);
   const [showNewConfig, setShowNewConfig] = useState(false);
   const [showSaveAs, setShowSaveAs] = useState(false);
@@ -78,8 +90,11 @@ const App: React.FC<AppProps> = ({ bridge }) => {
   const [terminalStatuses, setTerminalStatuses] = useState<Record<string, TerminalStatus>>({});
   const [testOutput, setTestOutput] = useState('');
   const [testExitCode, setTestExitCode] = useState<number | null>(null);
-  const terminalData = useRef<Record<string, string>>({});
-  const terminalRefs = useRef<Record<string, Set<{ write: (data: string) => void; clear: () => void }>>>({});
+  const terminalData = useRef<Record<string, OutputLineBuffer>>({});
+  const maxOutputLinesRef = useRef(DEFAULT_MAX_OUTPUT_LINES);
+  const testOutputBuffer = useRef(new OutputLineBuffer(TEST_MAX_OUTPUT_LINES));
+  const terminalRefs = useRef<Record<string, Set<TerminalRef>>>({});
+  const lastFocusedTerminalId = useRef<string | null>(null);
 
   useEffect(() => {
     const syncEditorTheme = () => {
@@ -105,6 +120,10 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         case 'config:loaded':
         case 'config:updated':
         case 'config:saved':
+          maxOutputLinesRef.current = message.payload.config.maxOutputLines ?? DEFAULT_MAX_OUTPUT_LINES;
+          Object.values(terminalData.current).forEach((buffer) => {
+            buffer.setMaxLines(maxOutputLinesRef.current);
+          });
           setConfig(message.payload.config);
           setLanguage((message.payload.config.language as Language) || 'zh');
           setIsDirty(false);
@@ -114,12 +133,21 @@ const App: React.FC<AppProps> = ({ bridge }) => {
             setShowCloseWarning(true);
           }
           break;
+        case 'config:savedSnapshot':
+          setSettingsConfig(message.payload.config);
+          setIsLoadingSettings(false);
+          setShowSettings(true);
+          break;
+        case 'config:savedSnapshotError':
+          setIsLoadingSettings(false);
+          break;
         case 'terminal:data': {
-          const nextData = (terminalData.current[message.payload.cellId] || '') + message.payload.data;
-          terminalData.current = {
-            ...terminalData.current,
-            [message.payload.cellId]: nextData.slice(-MAX_TERMINAL_BUFFER_LENGTH),
-          };
+          let buffer = terminalData.current[message.payload.cellId];
+          if (!buffer) {
+            buffer = new OutputLineBuffer(maxOutputLinesRef.current);
+            terminalData.current[message.payload.cellId] = buffer;
+          }
+          buffer.append(message.payload.data);
           const refs = terminalRefs.current[message.payload.cellId];
           if (refs) {
             refs.forEach(ref => ref.write(message.payload.data));
@@ -128,10 +156,7 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         }
         case 'terminal:status':
           if (message.payload.status === 'pending') {
-            terminalData.current = {
-              ...terminalData.current,
-              [message.payload.cellId]: '',
-            };
+            terminalData.current[message.payload.cellId]?.clear();
             const refs = terminalRefs.current[message.payload.cellId];
             if (refs) {
               refs.forEach(ref => ref.clear());
@@ -148,17 +173,45 @@ const App: React.FC<AppProps> = ({ bridge }) => {
             [message.payload.cellId]: 'stopped',
           }));
           break;
+        case 'terminal:cleared': {
+          terminalData.current[message.payload.cellId]?.clear();
+          const refs = terminalRefs.current[message.payload.cellId];
+          refs?.forEach((ref) => ref.clear());
+          break;
+        }
+        case 'terminal:allCleared':
+          Object.values(terminalData.current).forEach((buffer) => buffer.clear());
+          Object.entries(terminalRefs.current).forEach(([cellId, refs]) => {
+            if (cellId !== 'test') {
+              refs.forEach((ref) => ref.clear());
+            }
+          });
+          break;
         case 'terminal:testData': {
           const refs = terminalRefs.current['test'];
           if (refs) {
             refs.forEach(ref => ref.write(message.payload.data));
           }
-          setTestOutput((prev) => (prev + message.payload.data).slice(-MAX_TERMINAL_BUFFER_LENGTH));
+          testOutputBuffer.current.append(message.payload.data);
+          setTestOutput(testOutputBuffer.current.toString());
           break;
         }
         case 'terminal:testExit':
           setTestExitCode(message.payload.code);
           break;
+        case 'webview:activated': {
+          const cellId = lastFocusedTerminalId.current;
+          const refs = cellId ? terminalRefs.current[cellId] : undefined;
+          const terminalRef = refs
+            ? Array.from(refs).reverse().find((ref) => ref.focus)
+            : undefined;
+
+          requestAnimationFrame(() => {
+            window.dispatchEvent(new Event('tg-webview-activated'));
+            terminalRef?.focus?.();
+          });
+          break;
+        }
       }
     });
 
@@ -178,6 +231,23 @@ const App: React.FC<AppProps> = ({ bridge }) => {
     });
   }, [sendMessage]);
 
+  const handleOpenSettings = useCallback(() => {
+    if (isLoadingSettings) return;
+
+    setIsLoadingSettings(true);
+    sendMessage({
+      type: 'config:requestSavedSnapshot',
+      payload: {},
+    });
+  }, [isLoadingSettings, sendMessage]);
+
+  const handleSettingsOpenChange = useCallback((open: boolean) => {
+    setShowSettings(open);
+    if (!open) {
+      setSettingsConfig(null);
+    }
+  }, []);
+
   // Save configuration
   const handleSave = useCallback((configToSave?: TermGridConfig) => {
     const targetConfig = configToSave || config;
@@ -186,10 +256,6 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         type: 'config:save',
         payload: { config: targetConfig },
       });
-      // Update the displayed config if saving from settings panel
-      if (configToSave && configToSave !== config) {
-        setConfig(configToSave);
-      }
       // Note: isDirty will be reset when we receive 'config:saved' message from extension
     }
   }, [config, sendMessage]);
@@ -243,6 +309,20 @@ const App: React.FC<AppProps> = ({ bridge }) => {
     });
   }, [sendMessage]);
 
+  const handleClearTerminal = useCallback((cellId: string) => {
+    sendMessage({
+      type: 'terminal:clear',
+      payload: { cellId },
+    });
+  }, [sendMessage]);
+
+  const handleClearAllTerminals = useCallback(() => {
+    sendMessage({
+      type: 'terminal:clearAll',
+      payload: {},
+    });
+  }, [sendMessage]);
+
   // Reload webview
   const handleReloadWebview = useCallback(() => {
     sendMessage({
@@ -250,14 +330,6 @@ const App: React.FC<AppProps> = ({ bridge }) => {
       payload: {},
     });
   }, [sendMessage]);
-
-  // Language change
-  const changeLanguage = useCallback((lang: Language) => {
-    setLanguage(lang);
-    if (config) {
-      handleConfigUpdate({ ...config, language: lang });
-    }
-  }, [config, handleConfigUpdate]);
 
   // Translation helper
   const t = useCallback(
@@ -285,6 +357,7 @@ const App: React.FC<AppProps> = ({ bridge }) => {
 
   // Handle terminal test
   const handleTerminalTest = useCallback((cell: TerminalCell) => {
+    testOutputBuffer.current.clear();
     setTestOutput('');
     setTestExitCode(null);
     sendMessage({
@@ -300,14 +373,18 @@ const App: React.FC<AppProps> = ({ bridge }) => {
     });
   }, [sendMessage]);
 
+  const handleTerminalFocus = useCallback((cellId: string) => {
+    lastFocusedTerminalId.current = cellId;
+  }, []);
+
   // Register terminal ref
-  const registerTerminalRef = useCallback((cellId: string, ref: { write: (data: string) => void; clear: () => void }, action: 'register' | 'unregister') => {
+  const registerTerminalRef = useCallback((cellId: string, ref: TerminalRef, action: 'register' | 'unregister') => {
     if (action === 'register') {
       if (!terminalRefs.current[cellId]) {
         terminalRefs.current[cellId] = new Set();
       }
       terminalRefs.current[cellId].add(ref);
-      const existingData = terminalData.current[cellId];
+      const existingData = terminalData.current[cellId]?.toString();
       if (existingData) {
         ref.write(existingData);
       }
@@ -339,7 +416,8 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         onSaveAs={() => setShowSaveAs(true)}
         onStopAll={handleStopAll}
         onRestartAll={handleRestartAll}
-        onOpenSettings={() => setShowSettings(true)}
+        onClearAll={handleClearAllTerminals}
+        onOpenSettings={handleOpenSettings}
         onReloadWebview={handleReloadWebview}
         t={t}
       />
@@ -353,26 +431,29 @@ const App: React.FC<AppProps> = ({ bridge }) => {
           onMaximize={setMaximizedCell}
           onInput={handleTerminalInput}
           onResize={handleTerminalResize}
+          onClear={handleClearTerminal}
+          onTerminalFocus={handleTerminalFocus}
           registerTerminalRef={registerTerminalRef}
           t={t}
         />
       </div>
 
-      <SettingsPanel
-        key={config.name}
-        config={config}
-        language={language}
-        open={showSettings}
-        onOpenChange={setShowSettings}
-        onSave={handleSave}
-        onChangeLanguage={changeLanguage}
-        onTest={handleTerminalTest}
-        onStopTest={handleTerminalTestStop}
-        testOutput={testOutput}
-        testExitCode={testExitCode}
-        registerTerminalRef={registerTerminalRef}
-        t={t}
-      />
+      {settingsConfig && (
+        <SettingsPanel
+          key={settingsConfig.name}
+          config={settingsConfig}
+          language={language}
+          open={showSettings}
+          onOpenChange={handleSettingsOpenChange}
+          onSave={handleSave}
+          onTest={handleTerminalTest}
+          onStopTest={handleTerminalTestStop}
+          testOutput={testOutput}
+          testExitCode={testExitCode}
+          registerTerminalRef={registerTerminalRef}
+          t={t}
+        />
+      )}
 
       <MaximizeModal
         cell={maximizedCell}
@@ -382,6 +463,9 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         onOpenChange={(open) => !open && setMaximizedCell(null)}
         onInput={(data) => maximizedCell && handleTerminalInput(maximizedCell.id, data)}
         onResize={(cols, rows) => maximizedCell && handleTerminalResize(maximizedCell.id, cols, rows)}
+        onClear={() => maximizedCell && handleClearTerminal(maximizedCell.id)}
+        maxOutputLines={config.maxOutputLines ?? DEFAULT_MAX_OUTPUT_LINES}
+        onFocus={() => maximizedCell && handleTerminalFocus(maximizedCell.id)}
         registerTerminalRef={registerTerminalRef}
         t={t}
       />

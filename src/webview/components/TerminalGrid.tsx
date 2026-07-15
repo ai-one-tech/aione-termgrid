@@ -4,6 +4,7 @@ import { Theme, TerminalStatus } from '../../shared/types';
 import { TranslationKey } from '../../shared/translations';
 import TerminalCellComponent from './TerminalCell';
 import { getHostBridge } from '../lib/bridge';
+import { DEFAULT_MAX_OUTPUT_LINES } from '../../shared/outputLineBuffer';
 
 interface TerminalGridProps {
   config: TermGridConfig;
@@ -13,6 +14,8 @@ interface TerminalGridProps {
   onMaximize: (cell: TerminalCell) => void;
   onInput: (cellId: string, data: string) => void;
   onResize: (cellId: string, cols: number, rows: number) => void;
+  onClear: (cellId: string) => void;
+  onTerminalFocus: (cellId: string) => void;
   registerTerminalRef: (cellId: string, ref: { write: (data: string) => void; clear: () => void }, action: 'register' | 'unregister') => void;
   t: (key: TranslationKey) => string;
 }
@@ -148,6 +151,8 @@ const TerminalGrid: React.FC<TerminalGridProps> = ({
   onMaximize,
   onInput,
   onResize,
+  onClear,
+  onTerminalFocus,
   registerTerminalRef,
   t,
 }) => {
@@ -311,6 +316,9 @@ const TerminalGrid: React.FC<TerminalGridProps> = ({
         onMaximize={() => onMaximize(cell)}
         onInput={(data) => handleCellInput(cell.id, data)}
         onResize={(cols, rows) => handleCellResize(cell.id, cols, rows)}
+        onClear={() => onClear(cell.id)}
+        maxOutputLines={config.maxOutputLines ?? DEFAULT_MAX_OUTPUT_LINES}
+        onFocus={() => onTerminalFocus(cell.id)}
         registerTerminalRef={registerTerminalRef}
         t={t}
       />

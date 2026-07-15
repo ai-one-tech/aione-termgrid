@@ -19,12 +19,15 @@ class JetBrainsPtyManager(
 ) {
     private val gson = Gson()
     private val processes = ConcurrentHashMap<String, PtyInstance>()
+    private val terminalSizes = ConcurrentHashMap<String, WinSize>()
+    @Volatile
+    private var maxOutputLines = OutputLineBuffer.DEFAULT_MAX_LINES
 
     class PtyInstance(
         val id: String,
         val process: PtyProcess,
         var status: String,
-        val buffer: StringBuilder = StringBuilder()
+        val buffer: OutputLineBuffer
     )
 
     fun getStatus(cellId: String): String {
@@ -39,7 +42,7 @@ class JetBrainsPtyManager(
     }
 
     fun getBuffer(cellId: String): String {
-        return processes[cellId]?.buffer?.toString() ?: ""
+        return processes[cellId]?.buffer?.content() ?: ""
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -106,8 +109,14 @@ class JetBrainsPtyManager(
                 .setConsole(true)
             
             val process = builder.start()
+            terminalSizes[cellId]?.let { process.winSize = it }
 
-            val instance = PtyInstance(cellId, process, "running")
+            val instance = PtyInstance(
+                cellId,
+                process,
+                "running",
+                OutputLineBuffer(maxOutputLines)
+            )
             processes[cellId] = instance
             updateStatus(cellId, "running")
 
@@ -120,11 +129,6 @@ class JetBrainsPtyManager(
                     while (process.isAlive && reader.read(buffer).also { readChars = it } != -1) {
                         val chunk = String(buffer, 0, readChars)
                         instance.buffer.append(chunk)
-                        
-                        // Limit buffer size to 200k characters
-                        if (instance.buffer.length > 200_000) {
-                            instance.buffer.delete(0, instance.buffer.length - 200_000)
-                        }
 
                         // Broadcast terminal data back to JS
                         val dataMsg = mapOf(
@@ -251,14 +255,33 @@ class JetBrainsPtyManager(
     }
 
     fun resize(cellId: String, cols: Int, rows: Int) {
+        val size = WinSize(cols, rows)
+        terminalSizes[cellId] = size
+
         val instance = processes[cellId] ?: return
         if (instance.process.isAlive) {
             try {
-                instance.process.winSize = WinSize(cols, rows)
+                instance.process.winSize = size
             } catch (e: Exception) {
                 e.printStackTrace()
             }
         }
+    }
+
+    fun setMaxOutputLines(value: Int) {
+        maxOutputLines = value.coerceIn(
+            OutputLineBuffer.MIN_MAX_LINES,
+            OutputLineBuffer.MAX_MAX_LINES
+        )
+        processes.values.forEach { it.buffer.setMaxLines(maxOutputLines) }
+    }
+
+    fun clearBuffer(cellId: String) {
+        processes[cellId]?.buffer?.clear()
+    }
+
+    fun clearAllBuffers() {
+        processes.values.forEach { it.buffer.clear() }
     }
 
     private fun updateStatus(cellId: String, status: String) {
@@ -286,5 +309,6 @@ class JetBrainsPtyManager(
     fun dispose() {
         processes.keys.forEach { stopCell(it) }
         processes.clear()
+        terminalSizes.clear()
     }
 }

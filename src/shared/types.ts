@@ -1,4 +1,5 @@
 import type { TermGridConfig, TerminalCell, LayoutPreset } from './schema';
+import { DEFAULT_MAX_OUTPUT_LINES } from './outputLineBuffer';
 
 // Terminal status
 export type TerminalStatus = 'running' | 'stopped' | 'pending' | 'error';
@@ -71,6 +72,16 @@ export interface TerminalExitedMessage {
   payload: { cellId: string; code: number };
 }
 
+export interface TerminalClearedMessage {
+  type: 'terminal:cleared';
+  payload: { cellId: string };
+}
+
+export interface TerminalAllClearedMessage {
+  type: 'terminal:allCleared';
+  payload: Record<string, never>;
+}
+
 export interface TreeRefreshMessage {
   type: 'tree:refresh';
   payload: { files: ConfigFile[] };
@@ -86,6 +97,16 @@ export interface ConfigSavedMessage {
   payload: { config: TermGridConfig };
 }
 
+export interface ConfigSavedSnapshotMessage {
+  type: 'config:savedSnapshot';
+  payload: { config: TermGridConfig };
+}
+
+export interface ConfigSavedSnapshotErrorMessage {
+  type: 'config:savedSnapshotError';
+  payload: { message: string };
+}
+
 export interface TerminalTestDataMessage {
   type: 'terminal:testData';
   payload: { data: string };
@@ -96,22 +117,37 @@ export interface TerminalTestExitMessage {
   payload: { code: number };
 }
 
+export interface WebviewActivatedMessage {
+  type: 'webview:activated';
+  payload: Record<string, never>;
+}
+
 export type ExtensionMessage =
   | ConfigLoadedMessage
   | ConfigUpdatedMessage
   | TerminalDataMessage
   | TerminalStatusMessage
   | TerminalExitedMessage
+  | TerminalClearedMessage
+  | TerminalAllClearedMessage
   | TreeRefreshMessage
   | ConfigSavedAsMessage
   | ConfigSavedMessage
+  | ConfigSavedSnapshotMessage
+  | ConfigSavedSnapshotErrorMessage
   | TerminalTestDataMessage
-  | TerminalTestExitMessage;
+  | TerminalTestExitMessage
+  | WebviewActivatedMessage;
 
 // WebView -> Host
 export interface ConfigSaveMessage {
   type: 'config:save';
   payload: { config: TermGridConfig };
+}
+
+export interface ConfigRequestSavedSnapshotMessage {
+  type: 'config:requestSavedSnapshot';
+  payload: Record<string, never>;
 }
 
 export interface TerminalStartMessage {
@@ -131,6 +167,16 @@ export interface TerminalRestartMessage {
 
 export interface TerminalRestartAllMessage {
   type: 'terminal:restartAll';
+  payload: Record<string, never>;
+}
+
+export interface TerminalClearMessage {
+  type: 'terminal:clear';
+  payload: { cellId: string };
+}
+
+export interface TerminalClearAllMessage {
+  type: 'terminal:clearAll';
   payload: Record<string, never>;
 }
 
@@ -181,11 +227,14 @@ export interface TerminalTestStopMessage {
 
 export type WebviewMessage =
   | ConfigSaveMessage
+  | ConfigRequestSavedSnapshotMessage
   | ConfigSaveAsMessage
   | TerminalStartMessage
   | TerminalStopMessage
   | TerminalRestartMessage
   | TerminalRestartAllMessage
+  | TerminalClearMessage
+  | TerminalClearAllMessage
   | TerminalInputMessage
   | TerminalResizeMessage
   | CellUpdateMessage
@@ -198,14 +247,18 @@ export type WebviewMessage =
 // Layout presets
 export const LAYOUT_PRESETS: LayoutPreset[] = [
   { name: '1x1', rows: 1, cols: 1, description: 'Single terminal' },
-  { name: '1x2', rows: 1, cols: 2, description: 'Two terminals side by side' },
-  { name: '2x1', rows: 2, cols: 1, description: 'Two terminals stacked' },
+  { name: '1x2', rows: 2, cols: 1, description: 'Two terminals stacked' },
+  { name: '2x1', rows: 1, cols: 2, description: 'Two terminals side by side' },
   { name: '2x2', rows: 2, cols: 2, description: 'Four terminals (2x2)' },
-  { name: '2x3', rows: 2, cols: 3, description: 'Six terminals (2x3)' },
-  { name: '3x2', rows: 3, cols: 2, description: 'Six terminals (3x2)' },
+  { name: '2x3', rows: 3, cols: 2, description: 'Six terminals (2x3)' },
+  { name: '2x5', rows: 5, cols: 2, description: 'Ten terminals (2x5)' },
+  { name: '2x6', rows: 6, cols: 2, description: 'Twelve terminals (2x6)' },
+  { name: '2x8', rows: 8, cols: 2, description: 'Sixteen terminals (2x8)' },
+  { name: '2x10', rows: 10, cols: 2, description: 'Twenty terminals (2x10)' },
+  { name: '3x2', rows: 2, cols: 3, description: 'Six terminals (3x2)' },
   { name: '3x3', rows: 3, cols: 3, description: 'Nine terminals (3x3)' },
-  { name: '4x2', rows: 4, cols: 2, description: 'Eight terminals (4x2)' },
-  { name: '4x3', rows: 4, cols: 3, description: 'Twelve terminals (4x3)' },
+  { name: '4x2', rows: 2, cols: 4, description: 'Eight terminals (4x2)' },
+  { name: '4x3', rows: 3, cols: 4, description: 'Twelve terminals (4x3)' },
   { name: '4x4', rows: 4, cols: 4, description: 'Sixteen terminals (4x4)' },
 ];
 
@@ -246,4 +299,5 @@ export const DEFAULT_CONFIG: TermGridConfig = {
   mergedCells: [],
   language: 'zh',
   initialDelay: 2000,
+  maxOutputLines: DEFAULT_MAX_OUTPUT_LINES,
 };

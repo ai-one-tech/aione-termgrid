@@ -130,28 +130,14 @@ const CellConfigDrawer: React.FC<CellConfigDrawerProps> = ({
   t,
 }) => {
   const [localCell, setLocalCell] = useState<TerminalCell | undefined>(cell);
-  const [envFilesText, setEnvFilesText] = useState('');
-  const [manualEnvText, setManualEnvText] = useState('');
+  const [envFilesText, setEnvFilesText] = useState(() => (cell?.envFiles || []).join('\n'));
+  const [manualEnvText, setManualEnvText] = useState(() =>
+    Object.entries(cell?.env || {})
+      .map(([key, value]) => `${key}=${value}`)
+      .join('\n')
+  );
   const [commandError, setCommandError] = useState(false);
   const [testModalOpen, setTestModalOpen] = useState(false);
-  const isFirstRender = useRef(true);
-
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false;
-      return;
-    }
-    setLocalCell(cell);
-    setCommandError(false);
-
-    if (cell) {
-      setEnvFilesText((cell.envFiles || []).join('\n'));
-      const envLines = Object.entries(cell.env || {})
-        .map(([k, v]) => `${k}=${v}`)
-        .join('\n');
-      setManualEnvText(envLines);
-    }
-  }, [cell]);
 
   if (!localCell) return null;
 
@@ -262,7 +248,7 @@ const CellConfigDrawer: React.FC<CellConfigDrawerProps> = ({
 
   return (
     <>
-      <Sheet open={open} onOpenChange={onOpenChange} className="sm:max-w-md">
+      <Sheet open={open} onOpenChange={onOpenChange} className="w-[50vw] max-w-none sm:max-w-none">
       <SheetContent className="w-full p-0 flex flex-col h-full">
         <SheetHeader className="p-6 pb-4 shrink-0 border-b border-border">
           <SheetTitle className="text-lg font-semibold flex items-center gap-2">
@@ -358,7 +344,7 @@ const CellConfigDrawer: React.FC<CellConfigDrawerProps> = ({
                 className="bg-secondary border-input text-foreground"
               />
               <p className="text-[10px] text-muted-foreground leading-tight">
-                {t('orderDescription' as any)}
+                {t('orderDescription')}
               </p>
             </div>
             <div className="space-y-2">
@@ -372,7 +358,7 @@ const CellConfigDrawer: React.FC<CellConfigDrawerProps> = ({
                 className="bg-secondary border-input text-foreground"
               />
               <p className="text-[10px] text-muted-foreground leading-tight">
-                {t('delayDescription' as any)}
+                {t('delayDescription')}
               </p>
             </div>
           </div>
