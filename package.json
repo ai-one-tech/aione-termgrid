@@ -2,7 +2,7 @@
   "name": "termgrid-aione",
   "displayName": "TermGrid AiOne",
   "description": "以网格布局批量管理多个终端，支持单元格合并、主题定制、多语言界面 Batch manage multiple terminals in a grid layout with support for merging cells, theme customization, and multi-language interface",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "publisher": "AiOne",
   "engines": {
     "vscode": "^1.85.0"
@@ -160,6 +160,9 @@
     "build:webview": "vite build",
     "build:extension": "tsup",
     "build": "npm run build:webview && npm run build:extension",
+    "build:openidea": "vite build -c openidea/termgrid/vite.config.mts",
+    "build:openidea-wasm": "openidea-plugin build openidea/termgrid",
+    "typecheck:openidea": "tsc -p openidea/termgrid/tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint src --ext .ts,.tsx",

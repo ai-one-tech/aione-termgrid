@@ -1,3 +1,10 @@
+/**
+ * [INPUT]: depends on start, stop, restart, input and resize callbacks from App (via TerminalGrid)
+ * [OUTPUT]: exports the default TerminalCell component
+ * [POS]: renders one terminal card with its xterm instance and header controls. A stopped cell shows a start button; a running cell shows restart and stop.
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
 import React, { useEffect, useRef } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { TerminalCell as TerminalCellType } from '../../shared/schema';
@@ -5,7 +12,7 @@ import { Theme, TerminalStatus } from '../../shared/types';
 import { TranslationKey } from '../../shared/translations';
 import { getXtermTheme } from '../theme';
 import { loadXtermAddons } from '../lib/xtermAddons';
-import { ClearIcon, MaximizeIcon, RefreshIcon, ScrollToBottomIcon, ScrollToTopIcon, StopIcon } from './Icons';
+import { ClearIcon, MaximizeIcon, PlayIcon, RefreshIcon, ScrollToBottomIcon, ScrollToTopIcon, StopIcon } from './Icons';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/card';
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
@@ -15,6 +22,7 @@ interface TerminalCellProps {
   cell: TerminalCellType;
   theme: Theme;
   status: TerminalStatus;
+  onStart: () => void;
   onStop: () => void;
   onRestart: () => void;
   onMaximize: () => void;
@@ -31,6 +39,7 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
   cell,
   theme,
   status,
+  onStart,
   onStop,
   onRestart,
   onMaximize,
@@ -255,17 +264,31 @@ const TerminalCellComponent: React.FC<TerminalCellProps> = ({
                 <ScrollToBottomIcon size={14} />
               </Button>
             </Tooltip>
-            <Tooltip content={t('restart')} side="bottom">
-              <Button
-                aria-label={t('restart')}
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={onRestart}
-              >
-                <RefreshIcon size={14} className="text-green-500" />
-              </Button>
-            </Tooltip>
+            {status === 'stopped' || status === 'error' ? (
+              <Tooltip content={t('start')} side="bottom">
+                <Button
+                  aria-label={t('start')}
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={onStart}
+                >
+                  <PlayIcon size={14} className="text-green-500" />
+                </Button>
+              </Tooltip>
+            ) : (
+              <Tooltip content={t('restart')} side="bottom">
+                <Button
+                  aria-label={t('restart')}
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={onRestart}
+                >
+                  <RefreshIcon size={14} className="text-green-500" />
+                </Button>
+              </Tooltip>
+            )}
             <Tooltip content={t('clearOutput')} side="bottom">
               <Button
                 aria-label={t('clearOutput')}

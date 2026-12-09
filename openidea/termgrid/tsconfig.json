@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": false,
+    "inlineSources": false,
+    "rootDir": "../..",
+    "baseUrl": "../..",
+    "types": ["vite/client"]
+  },
+  "include": [
+    "web-src/**/*",
+    "../../src/shared/**/*",
+    "../../src/webview/**/*",
+    "../../src/extension/terminal/executionQueue.ts"
+  ],
+  "exclude": ["node_modules", "web"]
+}

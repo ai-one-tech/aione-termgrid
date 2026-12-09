@@ -1,3 +1,10 @@
+/**
+ * [INPUT]: depends on a HostBridge injected through props; the config schema and message types from ../shared; the webview components
+ * [OUTPUT]: exports the default App component
+ * [POS]: root of the shared TermGrid UI for every host (VS Code, JetBrains, OpenIDEA). It owns UI state and terminal output buffers, and talks to the host only through the bridge prop; no child component may reach for a global bridge.
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { TermGridConfig, TerminalCell } from '../shared/schema';
 import { WebviewMessage, TerminalStatus, Theme, Language } from '../shared/types';
@@ -339,6 +346,18 @@ const App: React.FC<AppProps> = ({ bridge }) => {
     [language]
   );
 
+  const handleCellStart = useCallback((cellId: string) => {
+    sendMessage({ type: 'terminal:start', payload: { cellId } });
+  }, [sendMessage]);
+
+  const handleCellStop = useCallback((cellId: string) => {
+    sendMessage({ type: 'terminal:stop', payload: { cellId } });
+  }, [sendMessage]);
+
+  const handleCellRestart = useCallback((cellId: string) => {
+    sendMessage({ type: 'terminal:restart', payload: { cellId } });
+  }, [sendMessage]);
+
   // Handle terminal input
   const handleTerminalInput = useCallback((cellId: string, data: string) => {
     sendMessage({
@@ -429,6 +448,9 @@ const App: React.FC<AppProps> = ({ bridge }) => {
           terminalStatuses={terminalStatuses}
           onConfigUpdate={handleConfigUpdate}
           onMaximize={setMaximizedCell}
+          onStart={handleCellStart}
+          onStop={handleCellStop}
+          onRestart={handleCellRestart}
           onInput={handleTerminalInput}
           onResize={handleTerminalResize}
           onClear={handleClearTerminal}

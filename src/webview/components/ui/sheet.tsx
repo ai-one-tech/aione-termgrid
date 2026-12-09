@@ -1,10 +1,44 @@
+/**
+ * [INPUT]: 依赖 React 的 forwardRef/useEffect;依赖 lib/utils 的 cn 合并 className
+ * [OUTPUT]: 导出 Sheet 右侧抽屉容器及 SheetContent/SheetHeader/SheetFooter/SheetTitle/SheetDescription 子组件
+ * [POS]: components/ui 的基础抽屉外壳,SettingsPanel 与 CellConfigDrawer 共用;按下 ESC 关闭最顶层的打开抽屉
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
 import * as React from "react"
 import { cn } from "../../lib/utils"
+
+// ESC 关闭栈:按挂载顺序记录已打开抽屉的标识。
+// ESC 只触发栈顶抽屉,保证嵌套抽屉(SettingsPanel > CellConfigDrawer)逐层关闭,而不是同时消失。
+const escapeStack: symbol[] = []
+
+function useEscapeToClose(open: boolean, onOpenChange: ((open: boolean) => void) | undefined) {
+  React.useEffect(() => {
+    if (!open) return
+    const id = Symbol("sheet")
+    escapeStack.push(id)
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return
+      if (escapeStack[escapeStack.length - 1] !== id) return
+      event.preventDefault()
+      onOpenChange?.(false)
+    }
+
+    window.addEventListener("keydown", handleKeyDown)
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      const index = escapeStack.indexOf(id)
+      if (index !== -1) escapeStack.splice(index, 1)
+    }
+  }, [open, onOpenChange])
+}
 
 const Sheet = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement> & { open?: boolean; onOpenChange?: (open: boolean) => void }
 >(({ className, children, open, onOpenChange, ...props }, ref) => {
+  useEscapeToClose(!!open, onOpenChange)
+
   if (!open) return null
 
   return (

@@ -1,0 +1,43 @@
+id = "aione.termgrid"
+name = "TermGrid"
+version = "0.1.0"
+description = "将 .tg 文件打开为一组实时终端。每个单元格都有独立的工作目录、环境变量和启动命令；可以跨行跨列合并单元格，并通过拖动分隔线来调整其大小。 Open .tg files as a grid of live terminals. Each cell has its own working directory, environment variables and startup command; cells can be merged across rows and columns and resized by dragging the dividers."
+authors = ["AiOne"]
+license = "Apache-2.0"
+change-notes = "0.1.0 — 首次发布：支持按终端工作目录、环境变量、环境文件和启动命令的 .tg 网格编辑器，合并单元格及可拖动分隔符；TermGrid 工具窗口用于列出、创建和打开项目配置。 0.1.0 — first release: .tg grid editor with per-terminal cwd, env, env files and startup command, merged cells and draggable dividers; a TermGrid tool window lists, creates and opens project configs."
+categories = ["tools"]
+icon = "icon.svg"
+engines.openidea = "^1.3"
+# 代码只渲染左侧工具窗；编辑器本身是下面的 web 自定义编辑器。
+wasm = "dist/plugin.wasm"
+
+# 终端由页面通过 pty-* 协议申请，宿主只运行下面已授权的 shell。
+# 授权至少一个本机可用的 shell；其余可以拒绝。
+[capabilities]
+required = [
+  "project.read",
+]
+optional = [
+  "project.write",
+  "process:zsh",
+  "process:bash",
+  "process:sh",
+  "process:pwsh",
+  "process:powershell",
+  "clipboard",
+]
+
+# 固定在左侧工具栏的入口：列出 .term-grid/*.tg 并打开它们。
+[[contributes.views]]
+id = "grids"
+title = "TermGrid"
+icon = "icon.svg"
+location = "left"
+
+[[contributes.customEditors]]
+id = "grid"
+title = "TermGrid"
+patterns = ["*.tg"]
+priority = "default"
+layout = "tab"
+web = "web/index.html"

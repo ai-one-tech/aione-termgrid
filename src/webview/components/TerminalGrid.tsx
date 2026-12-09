@@ -1,9 +1,15 @@
+/**
+ * [INPUT]: depends on TermGridConfig from ../../shared/schema; TerminalCell from ./TerminalCell; start, stop, restart, input and resize callbacks from App
+ * [OUTPUT]: exports the default TerminalGrid component
+ * [POS]: lays out terminal cells in a CSS grid with merged cells and draggable dividers, and reports layout changes through onConfigUpdate. It never talks to the host itself; App passes every action in as a callback.
+ * [PROTOCOL]: Update this header on change, then check CLAUDE.md
+ */
+
 import React, { useCallback, useRef, useMemo, useState, useEffect } from 'react';
 import { TermGridConfig, TerminalCell } from '../../shared/schema';
 import { Theme, TerminalStatus } from '../../shared/types';
 import { TranslationKey } from '../../shared/translations';
 import TerminalCellComponent from './TerminalCell';
-import { getHostBridge } from '../lib/bridge';
 import { DEFAULT_MAX_OUTPUT_LINES } from '../../shared/outputLineBuffer';
 
 interface TerminalGridProps {
@@ -12,6 +18,9 @@ interface TerminalGridProps {
   terminalStatuses: Record<string, TerminalStatus>;
   onConfigUpdate: (config: TermGridConfig) => void;
   onMaximize: (cell: TerminalCell) => void;
+  onStart: (cellId: string) => void;
+  onStop: (cellId: string) => void;
+  onRestart: (cellId: string) => void;
   onInput: (cellId: string, data: string) => void;
   onResize: (cellId: string, cols: number, rows: number) => void;
   onClear: (cellId: string) => void;
@@ -149,6 +158,9 @@ const TerminalGrid: React.FC<TerminalGridProps> = ({
   terminalStatuses,
   onConfigUpdate,
   onMaximize,
+  onStart,
+  onStop,
+  onRestart,
   onInput,
   onResize,
   onClear,
@@ -275,16 +287,6 @@ const TerminalGrid: React.FC<TerminalGridProps> = ({
     }
   }, [colDrag, rowDrag, colSizes, rowSizes, config, onConfigUpdate]);
 
-  // Handle cell stop
-  const handleCellStop = useCallback((cellId: string) => {
-    getHostBridge().postMessage({ type: 'terminal:stop', payload: { cellId } });
-  }, []);
-
-  // Handle cell restart
-  const handleCellRestart = useCallback((cellId: string) => {
-    getHostBridge().postMessage({ type: 'terminal:restart', payload: { cellId } });
-  }, []);
-
   // Handle cell input
   const handleCellInput = useCallback(
     (cellId: string, data: string) => {
@@ -311,8 +313,9 @@ const TerminalGrid: React.FC<TerminalGridProps> = ({
         cell={cell}
         theme={theme}
         status={terminalStatuses[cell.id] || 'stopped'}
-        onStop={() => handleCellStop(cell.id)}
-        onRestart={() => handleCellRestart(cell.id)}
+        onStart={() => onStart(cell.id)}
+        onStop={() => onStop(cell.id)}
+        onRestart={() => onRestart(cell.id)}
         onMaximize={() => onMaximize(cell)}
         onInput={(data) => handleCellInput(cell.id, data)}
         onResize={(cols, rows) => handleCellResize(cell.id, cols, rows)}
