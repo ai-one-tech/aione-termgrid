@@ -1,0 +1,70 @@
+/*
+ * 共享 UI 以 --vscode-* 变量作为主题输入（src/webview/styles/index.css 与若干组件直接读取）。
+ * 这里用 OpenIDEA 页面提供的 --openidea-* 变量填上同名输入，不改共享 UI；
+ * 变量在使用处才解析，所以与样式加载顺序无关。
+ */
+:root {
+  --vscode-editor-background: var(--openidea-bg, #1e1e1e);
+  --vscode-editor-foreground: var(--openidea-fg, #cccccc);
+  --vscode-editorWidget-background: var(--openidea-bg-elevated, var(--openidea-bg, #1e1e1e));
+  --vscode-sideBar-background: var(--openidea-bg-elevated, var(--openidea-bg, #1e1e1e));
+
+  --vscode-terminal-selectionBackground: var(--openidea-bg-selected, rgba(128, 128, 128, 0.35));
+  --vscode-terminalCursor-foreground: var(--openidea-fg, #aeafad);
+
+  --vscode-list-hoverBackground: var(--openidea-bg-hover, rgba(127, 127, 127, 0.12));
+  --vscode-button-background: var(--openidea-accent, #0e639c);
+  --vscode-button-foreground: var(--openidea-fg-on-accent, #ffffff);
+  --vscode-button-hoverBackground: color-mix(in srgb, var(--openidea-accent, #0e639c) 85%, white);
+
+  --vscode-panel-border: var(--openidea-border, #3c3c3c);
+  --vscode-input-border: var(--openidea-border, #3c3c3c);
+  --vscode-focusBorder: var(--openidea-focus-ring, #007fd4);
+
+  --vscode-errorForeground: var(--openidea-danger, #f48771);
+  --vscode-descriptionForeground: var(--openidea-fg-muted, #858585);
+}
+
+/* 提示条用与共享 UI 相同的 --tg-* 变量。 */
+
+
+.tg-oi-notice {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 1000;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--tg-border);
+  border-radius: 6px;
+  background: var(--tg-widget-bg);
+  color: var(--tg-editor-fg);
+  font-family: var(--openidea-font-mono, monospace);
+  font-size: 12px;
+}
+
+.tg-oi-notice-error {
+  border-color: var(--tg-error-fg);
+}
+
+.tg-oi-notice-text {
+  flex: 1;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tg-oi-notice-close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}

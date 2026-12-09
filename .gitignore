@@ -33,6 +33,12 @@ jetbrains-plugin/.gradle/
 jetbrains-plugin/.idea/
 jetbrains-plugin/.intellijPlatform/
 
+# OpenIDEA plugin page build output (npm run build:openidea)
+openidea/*/web/
+openidea/*/target/
+
 # TermGrid configs
 .term-grid/
+
+acme.key
 
