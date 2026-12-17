@@ -210,6 +210,11 @@ export interface WebviewReloadMessage {
   payload: Record<string, never>;
 }
 
+export interface OpenExternalMessage {
+  type: 'app:openExternal';
+  payload: { url: string };
+}
+
 export interface WebviewReadyMessage {
   type: 'webview:ready';
   payload: Record<string, never>;
@@ -241,6 +246,7 @@ export type WebviewMessage =
   | LayoutChangeMessage
   | WebviewReloadMessage
   | WebviewReadyMessage
+  | OpenExternalMessage
   | TerminalTestStartMessage
   | TerminalTestStopMessage;
 

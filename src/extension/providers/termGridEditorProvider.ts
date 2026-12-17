@@ -189,6 +189,11 @@ export class TermGridEditorProvider implements vscode.CustomTextEditorProvider {
         case 'terminal:testStop':
           await ptyManager.stopTest();
           break;
+        case 'app:openExternal':
+          if (/^https:\/\//.test(message.payload.url)) {
+            await vscode.env.openExternal(vscode.Uri.parse(message.payload.url));
+          }
+          break;
         case 'webview:reload':
           webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview);
           break;

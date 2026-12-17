@@ -204,6 +204,27 @@ describe('TermGridHost', () => {
     expect(output).toBeDefined();
   });
 
+  it('shows an open-a-local-project hint instead of a permission hint when the window has no project', async () => {
+    const { host, sent, receive, messages } = setup();
+    host.postMessage({ type: 'webview:ready', payload: {} });
+    await flush();
+    host.postMessage({ type: 'terminal:start', payload: { cellId: 'b' } });
+    await flush();
+
+    for (let i = 0; i < 3; i += 1) {
+      const spawns = ops(sent, 'pty-spawn');
+      receive({
+        op: 'pty-error',
+        sessionId: spawns[spawns.length - 1].sessionId,
+        error: 'IpcError: no project in this window',
+      });
+    }
+
+    const output = messages.flatMap((m) => (m.type === 'terminal:data' ? [m.payload.data] : [])).join('');
+    expect(output).toContain('本地项目');
+    expect(output).not.toContain('process:zsh');
+  });
+
   it('kills the session and reports stopped on terminal:stop, ignoring its late exit', async () => {
     const { host, sent, receive, messages } = setup();
     host.postMessage({ type: 'webview:ready', payload: {} });

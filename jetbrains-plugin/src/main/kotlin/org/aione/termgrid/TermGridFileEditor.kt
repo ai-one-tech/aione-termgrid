@@ -2,6 +2,7 @@ package org.aione.termgrid
 
 import com.google.gson.Gson
 import com.google.gson.JsonObject
+import com.intellij.ide.BrowserUtil
 import com.intellij.ide.ui.LafManagerListener
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.WriteCommandAction
@@ -297,6 +298,12 @@ class TermGridFileEditor(
             }
             "webview:reload" -> {
                 loadFrontend()
+            }
+            "app:openExternal" -> {
+                val url = payload.get("url")?.asString
+                if (url != null && url.startsWith("https://")) {
+                    BrowserUtil.browse(url)
+                }
             }
         }
     }

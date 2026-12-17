@@ -6,6 +6,9 @@
 
 [中文](./README.md) | [English](./README_en.md)
 
+> **远程开发专用版：[aione-cli](https://github.com/ai-one-tech/aione-cli)**
+> 本插件面向本地 IDE。需要在远程服务器或无 IDE 的环境使用时，请使用 aione-cli：它是本地优先的 CLI 会话与任务管理服务，通过 Rust 后端启动本地 API 与 Web 控制台，在浏览器中统一管理常用 Shell 动作、PM2 进程、TermGrid 运行日志、执行历史和服务状态。
+
 ## 功能特点
 
 - **网格布局** - 自由配置终端网格的行列数（1x1 到 4x4，最多 16 个终端）

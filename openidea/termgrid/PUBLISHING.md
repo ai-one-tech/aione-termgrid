@@ -1,7 +1,7 @@
 # TermGrid for OpenIDEA 发布说明
 
 OpenIDEA 插件以**插件包** `.oiplugin` 分发。`.oiplugin` 是 zip；用发布者密钥签名后，IDE 能确认发布者，并检测发布后是否被改动。
-本仓库的 OpenIDEA 插件位于 `openidea/termgrid/`。它是纯网页插件，没有 Rust/WASM 组件。
+本仓库的 OpenIDEA 插件位于 `openidea/termgrid/`。它由左侧工具窗的 WASM 组件（`dist/plugin.wasm`）和 web 自定义编辑器组成。
 
 | 项 | 值 |
 | --- | --- |
@@ -9,6 +9,7 @@ OpenIDEA 插件以**插件包** `.oiplugin` 分发。`.oiplugin` 是 zip；用�
 | 发布者 id | `aione`（必须等于插件 id 前缀） |
 | 清单 | `openidea/termgrid/plugin.toml` |
 | 页面产物 | `openidea/termgrid/web/`，由 `npm run build:openidea` 生成 |
+| WASM 产物 | `openidea/termgrid/dist/plugin.wasm`，由 `npm run build:openidea-wasm` 生成 |
 | 发布者密钥 | 仓库根 `acme.key`；`.gitignore` 已忽略，禁止提交 |
 
 > 密钥文件名不是发布者 id。发布者 id 只由 `pack --publisher` 传入，并必须与插件 id 前缀一致。
@@ -37,20 +38,23 @@ openidea-plugin keygen acme.key
 
 | 用途 | 命令 |
 | --- | --- |
+| **一键打包**（构建、自检、签名、校验、SHA-256） | `npm run package:openidea` |
 | 构建页面 | `npm run build:openidea` |
+| 构建 WASM | `npm run build:openidea-wasm` |
 | 类型检查 | `npm run typecheck:openidea` |
 | 单元测试 | `npm test` |
-| 校验插件目录 | `cd openidea/termgrid && openidea-plugin check` |
-| 链接到 IDE 调试 | `cd openidea/termgrid && openidea-plugin link` |
+| 校验插件目录 | `npm run check:openidea` |
+| 链接到 IDE 调试 | `npm run link:openidea` |
 | 取消链接 | `openidea-plugin unlink` |
 | 列出已链接目录 | `openidea-plugin links` |
-| 打包并签名 | `cd openidea/termgrid && openidea-plugin pack . --key ../../acme.key --publisher aione` |
+| 打包并签名 | `npm run package:openidea`（等价于 `cd openidea/termgrid && openidea-plugin pack . --key ../../acme.key --publisher aione --out ../../aione.termgrid-<version>.oiplugin`） |
 | 校验插件包 | `openidea-plugin check aione.termgrid-0.1.0.oiplugin` |
 | 计算 SHA-256 | `shasum -a 256 aione.termgrid-0.1.0.oiplugin` |
 | 生成自建市场索引 | `openidea-plugin index market/ --publisher aione --name "AiOne" --key acme.key` |
 
-打包前必须先构建页面。`pack` 只收集磁盘上已存在的文件，它不会替你构建。
-本插件没有 Rust 组件，所以不使用 `openidea-plugin build`；该命令生成 `dist/plugin.wasm`，只服务 Rust 插件。
+打包前必须先构建页面和 WASM。`pack` 只收集磁盘上已存在的文件，它不会替你构建。`npm run package:openidea` 已按顺序完成这些步骤。
+`pack --out` 必须是文件路径，不能是目录。脚本把产物写到仓库根，该位置已被 `.gitignore` 忽略。
+密钥路径默认 `acme.key`，可用环境变量 `OPENIDEA_KEY_FILE` 覆盖。
 
 `check` 会列出插件将请求的权限。本插件请求 `process:<shell>` 与 `clipboard`，全部为可选。
 
@@ -59,7 +63,7 @@ openidea-plugin keygen acme.key
 ## 发布流程
 
 1. **改版本与说明**：编辑 `openidea/termgrid/plugin.toml` 的 `version` 与 `change-notes`。两者会进入市场索引与安装界面。
-2. **构建与自检**：运行 `npm run build:openidea`、`npm run typecheck:openidea`、`npm test`。
+2. **一键打包**：运行 `npm run package:openidea`。脚本依次执行 `build:openidea`、`build:openidea-wasm`、`typecheck:openidea`、`npm test`、目录 `check`、签名 `pack`、包 `check`，并打印 SHA-256。下面第 3–5 步是它的手动展开。
 3. **目录校验**：运行 `cd openidea/termgrid && openidea-plugin check`，必须输出 `ok`。
 4. **签名打包**：运行 `openidea-plugin pack . --key ../../acme.key --publisher aione`，产出 `aione.termgrid-<version>.oiplugin`。
 5. **包校验**：运行 `openidea-plugin check aione.termgrid-<version>.oiplugin`，必须输出 `ok`。
@@ -99,28 +103,18 @@ sha256 = "<包文件的 SHA-256>"
 - 图标由 `plugin.toml` 的 `icon` 指向，上限 16 KiB，必须是 SVG。索引生成时与 IDE 显示前都会净化图标。
 - 登记文件格式以登记仓库 README 为准。
 
-## 接入现有 CI
+## CI
 
-`.github/workflows/release.yml` 目前只发布 VS Code、Open VSX 与 JetBrains 三端，不包含 openidea。
-要接入，在 release job 增加以下步骤。密钥放仓库 Secret，绝不提交 `acme.key`：
+`.github/workflows/release.yml` 已包含 OpenIDEA 步骤，与三端发布在同一个 release job 中。
 
-```yaml
-- name: Build and pack OpenIDEA plugin
-  env:
-    OPENIDEA_KEY: ${{ secrets.OPENIDEA_KEY }}
-  run: |
-    npm run build:openidea
-    mkdir -p "$RUNNER_TEMP/oi"
-    printf '%s' "$OPENIDEA_KEY" > "$RUNNER_TEMP/oi/publisher.key"
-    cd openidea/termgrid
-    openidea-plugin pack . --key "$RUNNER_TEMP/oi/publisher.key" --publisher aione --out "$RUNNER_TEMP/oi/"
-    openidea-plugin check "$RUNNER_TEMP/oi/"*.oiplugin
-    shasum -a 256 "$RUNNER_TEMP/oi/"*.oiplugin
-```
+- 触发：`v*` tag 推送，或手动触发时勾选 `package_openidea`。
+- 步骤：安装 `wasm32-wasip2` 目标，安装并缓存 `openidea-plugin` 0.1.59，然后执行 `scripts/release.sh --only-openidea`。
+- 密钥：把 `acme.key` 的全部内容存入仓库 Secret `OPENIDEA_KEY`。缺少该 Secret 时步骤直接失败。密钥只写入临时目录，步骤结束即删除。
+- 产物：`aione.termgrid-<version>.oiplugin` 自动附到 GitHub Release。
+- SHA-256：写入 Release 说明（「OpenIDEA plugin」小节，位于自动生成的更新日志之前），同时写入该次运行的 Summary。
+- 升级 CLI：同步修改工作流中的 `v0.1.59`（`--tag` 与缓存 key 两处）。
 
-随后把 `$RUNNER_TEMP/oi/*.oiplugin` 加入 GitHub Release 附件。
-现有工作流由 `v*` tag 触发。plugins 独立发版可用 `openidea-v<version>` 这类 tag，它不会触发三端发布。
-市场登记仓库的 pull request 仍按版本手动提交。
+CI 不上传市场。向登记仓库 `l0ng-ai/openidea-plugins` 提 pull request 仍按版本手动完成，SHA-256 取自 Release 说明。
 
 ## 更换与撤销密钥
 

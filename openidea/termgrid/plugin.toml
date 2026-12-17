@@ -1,6 +1,6 @@
 id = "aione.termgrid"
 name = "TermGrid"
-version = "0.1.0"
+version = "0.1.14"
 description = "将 .tg 文件打开为一组实时终端。每个单元格都有独立的工作目录、环境变量和启动命令；可以跨行跨列合并单元格，并通过拖动分隔线来调整其大小。 Open .tg files as a grid of live terminals. Each cell has its own working directory, environment variables and startup command; cells can be merged across rows and columns and resized by dragging the dividers."
 authors = ["AiOne"]
 license = "Apache-2.0"

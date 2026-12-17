@@ -7,7 +7,7 @@ openidea/ - OpenIDEA 插件（1 个子目录：termgrid；wasm 左侧工具窗 +
 jetbrains-plugin/ - JetBrains 插件，Gradle 构建，复用 `dist/` 的 webview
 docs/ - 设计与实施计划（superpowers/specs、superpowers/plans）
 media/ - 图标资源
-scripts/ - 发布脚本 release.sh
+scripts/ - 发布脚本 release.sh（一键打包 vsix、JetBrains zip、OpenIDEA .oiplugin；`--only-openidea` 仅打包 OpenIDEA）
 .github/ - CI 工作流
 </directory>
 

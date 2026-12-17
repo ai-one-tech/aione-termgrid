@@ -5,6 +5,25 @@ import { RefreshIcon, SaveIcon, SettingsIcon, StopIcon, CopyIcon, ClearIcon } fr
 import { Button } from './ui/button';
 import { Tooltip } from './ui/tooltip';
 
+const REMOTE_EDITION_URL = 'https://github.com/ai-one-tech/aione-cli';
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    const el = document.createElement('textarea');
+    el.value = text;
+    el.style.position = 'fixed';
+    el.style.opacity = '0';
+    document.body.appendChild(el);
+    el.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(el);
+    return ok;
+  }
+}
+
 interface ModifiedField {
   path: string;
   oldValue: unknown;
@@ -25,6 +44,7 @@ interface FloatingToolbarProps {
   onClearAll: () => void;
   onOpenSettings: () => void;
   onReloadWebview?: () => void;
+  onOpenExternal: (url: string) => void;
   t: (key: TranslationKey) => string;
 }
 
@@ -38,13 +58,37 @@ const FloatingToolbar: React.FC<FloatingToolbarProps> = ({
   onClearAll,
   onOpenSettings,
   onReloadWebview,
+  onOpenExternal,
   t,
 }) => {
   const [showDebugInfo, setShowDebugInfo] = useState(false);
+  const [urlCopied, setUrlCopied] = useState(false);
+
+  const handleRemoteEditionClick = async (event: React.MouseEvent) => {
+    event.preventDefault();
+    onOpenExternal(REMOTE_EDITION_URL);
+    if (await copyText(REMOTE_EDITION_URL)) {
+      setUrlCopied(true);
+      window.setTimeout(() => setUrlCopied(false), 2000);
+    }
+  };
   return (
     <div data-testid="FloatingToolbar" className="flex items-center justify-between gap-4 px-3 h-[32px] bg-background">
       <div className="flex items-center gap-3 relative">
         <h1 className="text-lg font-semibold">{t('appName')}</h1>
+        <a
+          href={REMOTE_EDITION_URL}
+          onClick={handleRemoteEditionClick}
+          title={t('remoteEditionTitle')}
+          data-testid="RemoteEditionLink"
+          className="inline-flex items-center gap-1.5 h-6 px-2.5 rounded-full text-xs font-medium text-white no-underline bg-gradient-to-r from-indigo-500 to-fuchsia-500 shadow-sm ring-1 ring-white/20 transition hover:brightness-110 hover:shadow-md"
+        >
+          <span className="px-1.5 rounded-full bg-white/25 text-[10px] font-semibold leading-4">
+            {t('remoteEditionBadge')}
+          </span>
+          <span>{urlCopied ? t('remoteEditionCopied') : t('remoteEditionText')}</span>
+          <span aria-hidden="true">{urlCopied ? '✓' : '↗'}</span>
+        </a>
         {isDirty && (
           <>
             <span

@@ -438,6 +438,7 @@ const App: React.FC<AppProps> = ({ bridge }) => {
         onClearAll={handleClearAllTerminals}
         onOpenSettings={handleOpenSettings}
         onReloadWebview={handleReloadWebview}
+        onOpenExternal={(url) => sendMessage({ type: 'app:openExternal', payload: { url } })}
         t={t}
       />
 

@@ -19,3 +19,5 @@ yarn.lock
 .package.json.tmp
 jetbrains-plugin
 
+*.oiplugin
+openidea

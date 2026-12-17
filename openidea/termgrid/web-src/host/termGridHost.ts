@@ -182,6 +182,11 @@ export class TermGridHost implements HostBridge {
       case 'webview:reload':
         this.reload();
         break;
+      case 'app:openExternal':
+        if (message.payload.url.startsWith('https://')) {
+          window.open(message.payload.url, '_blank', 'noopener,noreferrer');
+        }
+        break;
       default:
         break;
     }
@@ -422,11 +427,18 @@ export class TermGridHost implements HostBridge {
   private describeFailure(session: Session, error: string): string {
     const granted = this.shells.map((shell) => `process:${shell.program}`).join(' / ');
     const zh = this.config?.language !== 'en';
+    // 窗口没有本地项目根（例如打开的是远程文件）时，宿主拒绝起 PTY，与 shell 授权无关。
+    const noProject = /no project in this window/i.test(error);
+    const hint = noProject
+      ? zh
+        ? '当前窗口没有本地项目（打开远程文件时不支持终端）。请在本地打开项目文件夹后再打开 .tg 文件。'
+        : 'This window has no local project (terminals are not supported for remote files). Open a project folder locally, then open the .tg file.'
+      : zh
+        ? `请在「设置 › 插件」中授权以下任一权限：${granted}`
+        : `Grant one of these in Settings › Plugins: ${granted}`;
     const lines = session.received
       ? [error]
-      : zh
-        ? [`无法启动终端：${error}`, `请在「设置 › 插件」中授权以下任一权限：${granted}`]
-        : [`Cannot start the terminal: ${error}`, `Grant one of these in Settings › Plugins: ${granted}`];
+      : [zh ? `无法启动终端：${error}` : `Cannot start the terminal: ${error}`, hint];
     return `\r\n\x1b[31m${lines.join('\r\n')}\x1b[0m\r\n`;
   }
 

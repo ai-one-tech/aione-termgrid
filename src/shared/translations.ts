@@ -2,6 +2,10 @@
 export const TRANSLATIONS = {
   en: {
     appName: 'AiOne TermGrid',
+    remoteEditionBadge: 'Remote Dev',
+    remoteEditionText: 'Remote-development edition: aione-cli',
+    remoteEditionTitle: 'Open aione-cli on GitHub and copy its URL',
+    remoteEditionCopied: 'URL copied: github.com/ai-one-tech/aione-cli',
     newConfig: 'New Configuration',
     fileName: 'File Name',
     interfaceLanguage: 'Interface Language',
@@ -83,6 +87,10 @@ export const TRANSLATIONS = {
   },
   zh: {
     appName: 'AiOne TermGrid',
+    remoteEditionBadge: '远程开发',
+    remoteEditionText: '远程开发专用版：aione-cli',
+    remoteEditionTitle: '在 GitHub 打开 aione-cli,并复制链接',
+    remoteEditionCopied: '链接已复制:github.com/ai-one-tech/aione-cli',
     newConfig: '新建配置',
     fileName: '文件名',
     interfaceLanguage: '界面语言',

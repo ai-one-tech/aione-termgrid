@@ -18,6 +18,10 @@ on:
         description: 'Publish to JetBrains Marketplace'
         type: boolean
         default: true
+      package_openidea:
+        description: 'Package and sign OpenIDEA plugin (.oiplugin)'
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -92,12 +96,66 @@ jobs:
           cd jetbrains-plugin
           ./gradlew buildPlugin publishPlugin
 
+      - name: Set up Rust (wasm32-wasip2)
+        if: github.event_name == 'push' || inputs.package_openidea
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Cache openidea-plugin CLI
+        if: github.event_name == 'push' || inputs.package_openidea
+        id: openidea-cli-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/openidea-plugin
+          key: openidea-plugin-v0.1.59-${{ runner.os }}
+
+      - name: Install openidea-plugin CLI
+        if: (github.event_name == 'push' || inputs.package_openidea) && steps.openidea-cli-cache.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/l0ng-ai/openidea --tag v0.1.59 ide-host --bin openidea-plugin
+
+      # 复用 scripts/release.sh：构建页面与 WASM、自检、签名打包、校验包。
+      # OpenIDEA 没有上传接口：包随 Release 发布，市场登记仍需向 l0ng-ai/openidea-plugins 提 PR。
+      - name: Build, sign and verify OpenIDEA plugin
+        id: openidea
+        if: github.event_name == 'push' || inputs.package_openidea
+        env:
+          OPENIDEA_KEY: ${{ secrets.OPENIDEA_KEY }}
+        run: |
+          if [ -z "$OPENIDEA_KEY" ]; then
+            echo "::error::Secret OPENIDEA_KEY is not set (publisher private key, content of acme.key)."
+            exit 1
+          fi
+          KEY_DIR="$(mktemp -d)"
+          trap 'rm -rf "$KEY_DIR"' EXIT
+          printf '%s' "$OPENIDEA_KEY" > "$KEY_DIR/publisher.key"
+          chmod 600 "$KEY_DIR/publisher.key"
+          OPENIDEA_KEY_FILE="$KEY_DIR/publisher.key" ./scripts/release.sh --only-openidea
+          SHA_LINES="$(shasum -a 256 aione.termgrid-*.oiplugin)"
+          BLOCK="$(printf 'SHA-256 (for the market registry):\n%s' "$SHA_LINES")"
+          {
+            echo '### OpenIDEA plugin'
+            echo '```'
+            echo "$BLOCK"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo 'notes<<OPENIDEA_NOTES_EOF'
+            echo '### OpenIDEA plugin'
+            echo
+            echo '```terminal'
+            echo "$BLOCK"
+            echo '```'
+            echo 'OPENIDEA_NOTES_EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Collect release artifacts
         id: artifacts
         run: |
           echo "=== 🔍 Listing generated artifacts ==="
           ls -lh *.vsix || echo "No .vsix files found."
           ls -lh jetbrains-plugin/build/distributions/*.zip || echo "No .zip files found."
+          ls -lh *.oiplugin || echo "No .oiplugin files found."
           
           echo "=== 📝 Preparing file list for release ==="
           {
@@ -111,6 +169,9 @@ jobs:
             if [ "${{ github.event_name }}" == "push" ] || [ "${{ inputs.publish_jetbrains }}" == "true" ]; then
               echo "jetbrains-plugin/build/distributions/*.zip"
             fi
+            if [ "${{ github.event_name }}" == "push" ] || [ "${{ inputs.package_openidea }}" == "true" ]; then
+              echo "aione.termgrid-*.oiplugin"
+            fi
             echo 'EOF'
           } >> $GITHUB_OUTPUT
           
@@ -122,6 +183,7 @@ jobs:
         if: success() && steps.artifacts.outputs.files != ''
         with:
           tag_name: ${{ steps.vars.outputs.tag }}
+          body: ${{ steps.openidea.outputs.notes }}
           files: ${{ steps.artifacts.outputs.files }}
           generate_release_notes: true
           draft: false

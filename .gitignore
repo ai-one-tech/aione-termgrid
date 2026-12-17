@@ -5,6 +5,7 @@ node_modules/
 out/
 dist/
 *.vsix
+*.oiplugin
 
 # Logs
 npm-debug.log*
@@ -36,6 +37,7 @@ jetbrains-plugin/.intellijPlatform/
 # OpenIDEA plugin page build output (npm run build:openidea)
 openidea/*/web/
 openidea/*/target/
+.oiplugin
 
 # TermGrid configs
 .term-grid/

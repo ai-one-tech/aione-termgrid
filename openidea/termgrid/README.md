@@ -2,6 +2,7 @@
 
 把 `.tg` 文件作为终端网格打开。每个终端可设置工作目录、环境变量、环境变量文件和启动命令，
 支持合并行列、拖动分隔条调整大小。界面与 VS Code 版相同，`.tg` 文件格式互通。
+远程开发场景请使用专用版 [aione-cli](https://github.com/ai-one-tech/aione-cli)：本地优先的 CLI 会话与任务管理服务，通过 Web 控制台管理 Shell 动作、PM2 进程与 TermGrid 运行日志。
 左侧工具栏另有 **TermGrid** 工具窗，列出项目根 `.term-grid/*.tg`，可新建、打开和刷新配置。
 
 ## 构建与加载

@@ -6,6 +6,9 @@ Supports VS Code, Open VSX, and JetBrains platforms
 
 [中文](./README.md) | [English](./README_en.md)
 
+> **Remote-development edition: [aione-cli](https://github.com/ai-one-tech/aione-cli)**
+> This plugin targets local IDEs. For remote servers or environments without an IDE, use aione-cli: a local-first CLI session and task management service. Its Rust backend starts a local API and a web console, so you can manage common shell actions, PM2 processes, TermGrid run logs, execution history and service status from the browser.
+
 ## Features
 
 - **Grid Layout** - Freely configure terminal grid rows and columns (1x1 to 4x4, up to 16 terminals)
